@@ -278,7 +278,7 @@ render them from one scan. All formats in the table are accepted.
 ```yaml
 repos:
   - repo: https://github.com/DropFan/codelens
-    rev: v0.4.0-rust
+    rev: v0.4.1-rust
     hooks:
       - id: codelens-health
         args: ['--fail-under', 'C']

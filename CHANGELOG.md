@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-11
+
 ### Changed
 - CLI help and parsing now expose only effective options: shared filter/output
   flags work before or after subcommands, trend modes reject conflicting
@@ -17,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 - Removed the no-op `--git-info` and `--verbose` flags and their config keys
+
+### Security
+- Updated `serde_json` to 1.0.157 to address newly disclosed deserialization
+  vulnerabilities
 
 ## [0.4.0] - 2026-11-26
 
