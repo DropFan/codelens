@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- CLI help and parsing now expose only effective options: shared filter/output
+  flags work before or after subcommands, trend modes reject conflicting
+  combinations, and trend/estimate reject unsupported SARIF output early
+- `--depth 0` now consistently means unlimited traversal for CLI and config
+
+### Removed
+- Removed the no-op `--git-info` and `--verbose` flags and their config keys
+
 ## [0.4.0] - 2026-11-26
 
 ### Added

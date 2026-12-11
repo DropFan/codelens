@@ -69,6 +69,13 @@ codelens --exclude vendor,dist,node_modules
 codelens --list-languages
 ```
 
+Shared filter and basic output flags can appear before or after a subcommand,
+for example `codelens -f json health .` and `codelens health . -f json` are
+equivalent. Paths belong after the subcommand (`codelens health src`); putting
+paths before a subcommand is rejected instead of being interpreted
+ambiguously. If the same value option is supplied in both positions, the
+subcommand-local value wins.
+
 ### Health Score
 
 Score code health across six dimensions (complexity, function size, comment ratio, file size, nesting depth, line duplication) with grades from A to F. Human-readable reports show one decimal place and lead with health, risk, and recommended next steps.
@@ -240,16 +247,16 @@ codelens estimate . --avg-wage 120000      # Custom salary across all models
 
 ## Output Formats
 
-| Format | Flag | Description |
-|--------|------|-------------|
-| Console | `-f console` | Colored terminal output (default) |
-| JSON | `-f json` | Structured data for processing |
-| CSV | `-f csv` | Spreadsheet compatible |
-| Markdown | `-f markdown` | Documentation friendly |
-| HTML | `-f html` | Offline-readable report with optional charts, responsive tables, and print styles |
-| OpenMetrics | `-f openmetrics` | Prometheus text format, including health assessment labels |
-| Badge | `-f badge` | shields.io endpoint JSON; insufficient data renders as a neutral badge |
-| SARIF | `-f sarif` | SARIF 2.1.0 findings, including insufficient-data warnings |
+| Format | Flag | Supported reports |
+|--------|------|-------------------|
+| Console | `-f console` | All report commands (default) |
+| JSON | `-f json` | All report commands |
+| CSV | `-f csv` | All report commands |
+| Markdown | `-f markdown` | All report commands |
+| HTML | `-f html` | All report commands |
+| OpenMetrics | `-f openmetrics` | All report commands |
+| Badge | `-f badge` | All report commands |
+| SARIF | `-f sarif` | Default, health, hotspot, coupling, and diff; not trend or estimate |
 
 For health reports that need several files, repeat `--emit FORMAT=FILE` to
 render them from one scan. All formats in the table are accepted.
@@ -314,8 +321,8 @@ codelens --all                      # Include dependency/build and Linguist-vend
 
 ## Configuration
 
-Create `.codelens.toml` in your project root. CLI flags override config file
-values, which override built-in defaults:
+By default, codelens loads `.codelens.toml` from the current directory. CLI
+flags override config file values, which override built-in defaults:
 
 ```toml
 # Exclude patterns
@@ -339,9 +346,6 @@ threads = 8
 # Depth limit
 depth = 10
 
-# Show git info
-git_info = true
-
 # Skip line-duplication analysis (health score omits the duplication dimension)
 no_dup_scan = true
 
@@ -351,6 +355,12 @@ health_model = "v2"
 # Custom language definitions (relative paths resolve against this file's directory)
 languages_file = "my-langs.toml"
 ```
+
+`by_file` and `sort` configure the default statistics report. `top` also
+controls health directories/files, ranked hotspot/coupling results, and
+single-model estimation language rows; `summary` applies to the default and
+single-model estimate reports. Command help lists the CLI output controls that
+each subcommand actually supports.
 
 ## Custom Languages
 

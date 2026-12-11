@@ -159,7 +159,7 @@ See the repository README for the full Action and pre-commit wiring.
 - **Expected noise**: generated/vendored code is auto-excluded by default
   (gitignore, linguist attributes, smart excludes). If numbers look
   inflated, check what was scanned before distrusting the tool — `--by-file`
-  or `-v` shows what got counted.
+  shows what got counted.
 - **Ordinary test stats count separate test FILES only.** They can show a
   near-zero Test Files/Test Ratio for languages that inline tests into source
   files. v2 health reports separately score configured inline test regions
@@ -173,7 +173,7 @@ See the repository README for the full Action and pre-commit wiring.
 | Huge repo, memory pressure | `--no-dup-scan` |
 | File-first health with confidence and inline-test separation | `--health-model v2` |
 | Reproduce a historical health gate | `--health-model v1` |
-| Agent-consumed output | `-f json` (also: csv, markdown, html, sarif, openmetrics) |
+| Agent-consumed output | `-f json` (also: csv, markdown, html, openmetrics; SARIF excludes trend/estimate) |
 | Unrecognized in-house language / DSL | `--languages-file <toml>` (schema in README) |
 | Extension counted as wrong language | `--count-as ext:lang` |
 | Monorepo subtree | pass the subdirectory as the path argument |

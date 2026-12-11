@@ -25,7 +25,7 @@ codelens health . --top 20             # 显示最差的 20 个目录和文件�
 codelens health . --health-model v2    # 使用文件优先的 v2 健康模型
 codelens hotspot .                     # 分析近 90 天的风险热点
 codelens hotspot . --since 30d         # 时间范围支持 30d、4w、6m、1y 或具体日期
-codelens hotspot . --functions         # 继续下钻到函数级热点
+codelens hotspot . --functions         # 最多分析 10 个文件，每个文件显示 5 个函数
 codelens coupling .                    # 查找经常一起修改的文件，默认排除测试文件
 codelens coupling . --for src/api.rs   # 查找通常需要随目标文件一起检查的文件
 ```
@@ -128,7 +128,6 @@ codelens health . -f badge               # shields.io 徽章 JSON
 codelens . -f json -O report.json        # 写入文件
 codelens . -s                            # 只显示摘要
 codelens . -q                            # 静默；配合 -O 时仍写文件
-codelens . -v                            # 显示更多信息
 ```
 
 默认统计报告的明细控制：
@@ -137,7 +136,6 @@ codelens . -v                            # 显示更多信息
 codelens . --by-file --sort code --top 20
 codelens . --by-dir --dir-depth 3
 codelens . --tokens
-codelens . --git-info
 ```
 
 健康报告会直接显示项目、语言、目录和最差文件，不依赖 `--by-file` 或 `--by-dir`。
