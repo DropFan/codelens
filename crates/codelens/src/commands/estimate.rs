@@ -1,7 +1,7 @@
 //! `codelens estimate` — development cost estimation with pluggable models
 //! (COCOMO I/II, Putnam, LOCOMO).
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 
 use codelens_core::analyze;
 use codelens_core::output::Report;
@@ -11,7 +11,16 @@ use crate::cli;
 
 pub(crate) fn run_estimate(args: &cli::EstimateArgs, advanced: &cli::AdvancedArgs) -> Result<()> {
     let partial = load_partial_config(advanced)?;
-    let config = resolve_config(&args.filter, &args.output, advanced, partial.as_ref());
+    let output = args.output.to_output_args();
+    let config = resolve_config(&args.filter, &output, advanced, partial.as_ref());
+    if config.output.format == codelens_core::config::OutputFormatType::Sarif {
+        bail!("SARIF output is not supported by the estimate command");
+    }
+    if matches!(args.model, cli::ModelArg::All)
+        && (config.output.summary_only || config.output.top_n.is_some())
+    {
+        bail!("--summary and --top require a single estimate --model");
+    }
     let result = analyze(&args.paths, &config).context("Analysis failed")?;
 
     let cost_config = codelens_core::CostConfig {
@@ -98,4 +107,31 @@ fn run_estimate_all(
     let comparison =
         codelens_core::insight::estimation::estimate_all(summary, &models, cost_config);
     write_report(Report::EstimationComparison(comparison), output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+    use std::io::Write;
+
+    #[test]
+    fn config_sarif_is_rejected_before_estimation() {
+        let mut config_file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(config_file, "output = \"sarif\"").unwrap();
+        let cli = crate::cli::Cli::try_parse_from([
+            "codelens",
+            "estimate",
+            ".",
+            "--config",
+            config_file.path().to_str().unwrap(),
+        ])
+        .unwrap();
+        let crate::cli::Command::Estimate(args) = cli.command.as_ref().unwrap() else {
+            panic!("expected estimate command");
+        };
+
+        let error = run_estimate(args, &cli.advanced).unwrap_err().to_string();
+        assert!(error.contains("SARIF output is not supported"));
+    }
 }

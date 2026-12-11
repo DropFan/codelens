@@ -308,7 +308,6 @@ pub(crate) fn rewrite_paths_repo_relative(
 
 #[cfg(test)]
 mod tests {
-    use super::reporting::report_output_options;
     use super::*;
     use crate::cli;
     use clap::Parser;
@@ -446,7 +445,8 @@ mod tests {
         let cli::Command::Health(args) = cli.command.as_ref().unwrap() else {
             panic!("expected health subcommand");
         };
-        let config = resolve_config(&args.filter, &args.output, &cli.advanced, None);
+        let output = args.output.to_output_args();
+        let config = resolve_config(&args.filter, &output, &cli.advanced, None);
         assert_eq!(config.filter.min_lines, Some(5));
     }
 
@@ -458,7 +458,8 @@ mod tests {
         let cli::Command::Health(args) = cli.command.as_ref().unwrap() else {
             panic!("expected health subcommand");
         };
-        let config = resolve_config(&args.filter, &args.output, &cli.advanced, None);
+        let output = args.output.to_output_args();
+        let config = resolve_config(&args.filter, &output, &cli.advanced, None);
         assert!(config.no_dup_scan);
 
         // Default stays off.
@@ -474,7 +475,8 @@ mod tests {
         let cli::Command::Health(args) = cli.command.as_ref().unwrap() else {
             panic!("expected health subcommand");
         };
-        let config = resolve_config(&args.filter, &args.output, &cli.advanced, None);
+        let output = args.output.to_output_args();
+        let config = resolve_config(&args.filter, &output, &cli.advanced, None);
         assert_eq!(config.languages_file, Some(PathBuf::from("custom.toml")));
 
         // Default stays off.
@@ -633,21 +635,6 @@ mod tests {
     }
 
     #[test]
-    fn report_output_options_follow_config() {
-        // write_report used to hardcode show_git_info: false while
-        // run_default's inline copy read it from config — the formatter
-        // options must be config-driven in both paths.
-        let mut output = codelens_core::config::OutputConfig {
-            show_git_info: true,
-            ..Default::default()
-        };
-        assert!(report_output_options(&output).show_git_info);
-
-        output.show_git_info = false;
-        assert!(!report_output_options(&output).show_git_info);
-    }
-
-    #[test]
     fn one_report_can_be_written_to_multiple_format_targets() {
         let dir = tempfile::tempdir().unwrap();
         let analysis = codelens_core::AnalysisResult {
@@ -733,7 +720,11 @@ mod tests {
         let cli::Command::Health(args) = cli.command.as_ref().unwrap() else {
             panic!("expected health subcommand");
         };
-        let config = resolve_config(&args.filter, &args.output, &cli.advanced, Some(&partial));
+        let output = args.output.to_output_args();
+        let mut config = resolve_config(&args.filter, &output, &cli.advanced, Some(&partial));
+        if let Some(model) = args.health_model {
+            config.health_model = model.into();
+        }
         assert_eq!(config.health_model, HealthModelVersion::V1);
     }
 }

@@ -35,7 +35,11 @@ pub(crate) fn run_health(args: &cli::HealthArgs, advanced: &cli::AdvancedArgs) -
         .transpose()?;
 
     let partial = load_partial_config(advanced)?;
-    let config = resolve_config(&args.filter, &args.output, advanced, partial.as_ref());
+    let output = args.output.to_output_args();
+    let mut config = resolve_config(&args.filter, &output, advanced, partial.as_ref());
+    if let Some(model) = args.health_model {
+        config.health_model = model.into();
+    }
     let mut result = analyze(&args.paths, &config).context("Analysis failed")?;
     if !analysis_is_valid("worktree", &result) {
         return Ok(ExitCode::FAILURE);

@@ -40,10 +40,6 @@ askama = "0.12"
 thiserror = "1"
 anyhow = "1"
 
-# Logging
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-
 # Output formatting
 colored = "2"
 comfy-table = ">=7, <7.2"

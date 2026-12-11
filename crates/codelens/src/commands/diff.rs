@@ -19,7 +19,11 @@ use crate::cli;
 
 pub(crate) fn run_diff(args: &cli::DiffArgs, advanced: &cli::AdvancedArgs) -> Result<ExitCode> {
     let partial = load_partial_config(advanced)?;
-    let config = resolve_config(&args.filter, &args.output, advanced, partial.as_ref());
+    let output = args.output.to_output_args();
+    let mut config = resolve_config(&args.filter, &output, advanced, partial.as_ref());
+    if let Some(model) = args.health_model {
+        config.health_model = model.into();
+    }
     let cwd = PathBuf::from(".");
     let git_client = GitClient::detect(&cwd).context("Not a git repository")?;
     let paths = vec![cwd];

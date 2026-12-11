@@ -8,9 +8,7 @@ mod mcp;
 use std::process::ExitCode;
 
 use anyhow::Result;
-use clap::Parser;
 use colored::Colorize;
-use tracing_subscriber::EnvFilter;
 
 use crate::cli::Cli;
 
@@ -25,10 +23,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode> {
-    let cli = Cli::parse();
-
-    // Initialize logging
-    init_tracing(cli.output.verbose);
+    let cli = Cli::parse_validated();
 
     // Handle special commands
     if cli.advanced.list_languages {
@@ -64,18 +59,4 @@ fn run() -> Result<ExitCode> {
     }
 
     commands::run_default(&cli)
-}
-
-fn init_tracing(verbose: bool) {
-    let filter = if verbose {
-        EnvFilter::new("debug")
-    } else {
-        EnvFilter::new("warn")
-    };
-
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .without_time()
-        .init();
 }

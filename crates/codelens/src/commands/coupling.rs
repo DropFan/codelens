@@ -54,7 +54,8 @@ pub(crate) struct CouplingRun {
 
 pub(crate) fn run_coupling(args: &cli::CouplingArgs, advanced: &cli::AdvancedArgs) -> Result<()> {
     let partial = load_partial_config(advanced)?;
-    let config = resolve_config(&args.filter, &args.output, advanced, partial.as_ref());
+    let output = args.output.to_output_args();
+    let config = resolve_config(&args.filter, &output, advanced, partial.as_ref());
     let query = query_from_cli(args, &config);
     let run = analyze_coupling(&args.paths, &config, &query)?;
 

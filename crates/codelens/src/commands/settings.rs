@@ -58,7 +58,7 @@ pub(crate) fn resolve_config(
         config.walker.use_gitignore = false;
     }
     if let Some(depth) = filter.depth {
-        config.walker.max_depth = Some(depth);
+        config.walker.max_depth = (depth > 0).then_some(depth);
     }
 
     if let Some(ref excludes) = filter.exclude {
@@ -125,14 +125,8 @@ pub(crate) fn resolve_config(
     if let Some(top) = output.top {
         config.output.top_n = Some(top);
     }
-    if output.verbose {
-        config.output.verbose = true;
-    }
     if output.quiet {
         config.output.quiet = true;
-    }
-    if advanced.git_info {
-        config.output.show_git_info = true;
     }
 
     config
@@ -160,4 +154,18 @@ fn parse_count_as(spec: &str) -> Vec<(String, String)> {
             Some((ext.to_string(), lang.to_string()))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn zero_depth_means_unlimited() {
+        let cli = Cli::try_parse_from(["codelens", "--depth", "0"]).unwrap();
+        let config = resolve_config(&cli.filter, &cli.output, &cli.advanced, None);
+
+        assert_eq!(config.walker.max_depth, None);
+    }
 }

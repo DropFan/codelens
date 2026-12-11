@@ -52,7 +52,7 @@ pub struct PartialConfig {
     pub sort: Option<String>,
     /// Top N results.
     pub top: Option<usize>,
-    /// Show git info.
+    /// Removed config key retained in the public struct for API compatibility.
     pub git_info: Option<bool>,
     /// Use gitignore.
     pub no_gitignore: Option<bool>,
@@ -64,7 +64,7 @@ pub struct PartialConfig {
     pub summary: Option<bool>,
     /// Per-file statistics.
     pub by_file: Option<bool>,
-    /// Verbose output.
+    /// Removed config key retained in the public struct for API compatibility.
     pub verbose: Option<bool>,
     /// Quiet mode.
     pub quiet: Option<bool>,
@@ -81,7 +81,7 @@ impl PartialConfig {
             config.walker.use_gitignore = !no_gitignore;
         }
         if let Some(depth) = self.depth {
-            config.walker.max_depth = Some(depth);
+            config.walker.max_depth = (depth > 0).then_some(depth);
         }
 
         if let Some(ref v) = self.excludes {
@@ -136,17 +136,11 @@ impl PartialConfig {
         if let Some(top) = self.top {
             config.output.top_n = Some(top);
         }
-        if let Some(git_info) = self.git_info {
-            config.output.show_git_info = git_info;
-        }
         if let Some(summary) = self.summary {
             config.output.summary_only = summary;
         }
         if let Some(by_file) = self.by_file {
             config.output.by_file = by_file;
-        }
-        if let Some(verbose) = self.verbose {
-            config.output.verbose = verbose;
         }
         if let Some(quiet) = self.quiet {
             config.output.quiet = quiet;
@@ -181,6 +175,20 @@ pub fn load_config_file(path: &Path) -> Result<PartialConfig> {
 }
 
 fn validate_config(path: &Path, partial: &PartialConfig) -> Result<()> {
+    if partial.git_info.is_some() {
+        return Err(config_parse_error(
+            path,
+            "'git_info' is no longer supported because it never affected output".to_string(),
+        ));
+    }
+    if partial.verbose.is_some() {
+        return Err(config_parse_error(
+            path,
+            "'verbose' is no longer supported because it never produced diagnostic events"
+                .to_string(),
+        ));
+    }
+
     if let Some(output) = partial.output.as_deref() {
         if !matches!(
             output,
@@ -305,7 +313,6 @@ mod tests {
             output = "json"
             threads = 4
             depth = 5
-            git_info = true
             languages_file = "my-langs.toml"
         "#
         )
@@ -320,7 +327,6 @@ mod tests {
         assert_eq!(config.output.format, OutputFormatType::Json);
         assert_eq!(config.walker.threads, 4);
         assert_eq!(config.walker.max_depth, Some(5));
-        assert!(config.output.show_git_info);
         // Relative languages_file resolves against the config file's dir.
         assert_eq!(
             config.languages_file,
@@ -345,6 +351,30 @@ mod tests {
         assert_eq!(config.filter.excludes, vec!["vendor"]);
         assert_eq!(config.output.format, OutputFormatType::Html);
         assert_eq!(config.walker.threads, 7);
+    }
+
+    #[test]
+    fn zero_depth_from_config_means_unlimited() {
+        let partial: PartialConfig = toml::from_str("depth = 0").unwrap();
+        let mut config = Config::default();
+        config.walker.max_depth = Some(4);
+
+        partial.apply_to(&mut config);
+
+        assert_eq!(config.walker.max_depth, None);
+    }
+
+    #[test]
+    fn removed_no_op_config_keys_are_rejected() {
+        for source in ["git_info = true", "verbose = true"] {
+            let mut file = NamedTempFile::new().unwrap();
+            writeln!(file, "{source}").unwrap();
+            let Error::ConfigParse { source, .. } = load_config_file(file.path()).unwrap_err()
+            else {
+                panic!("expected config parse error");
+            };
+            assert!(source.to_string().contains("no longer supported"));
+        }
     }
 
     #[test]

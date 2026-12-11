@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use clap::builder::styling::{AnsiColor, Effects, Styles};
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::error::ErrorKind;
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 
 const STYLES: Styles = Styles::styled()
     .header(AnsiColor::Green.on_default().effects(Effects::BOLD))
@@ -21,13 +22,14 @@ const STYLES: Styles = Styles::styled()
         GitHub: https://github.com/DropFan/codelens",
     styles = STYLES,
     after_help = EXAMPLES,
+    override_usage = "codelens [OPTIONS] [PATHS]...\n       codelens [OPTIONS] <COMMAND>",
+    subcommand_precedence_over_arg = true,
 )]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
 
     /// Directories to analyze (defaults to current directory).
-    #[arg(default_value = ".")]
     pub paths: Vec<PathBuf>,
 
     #[command(flatten)]
@@ -48,7 +50,7 @@ pub enum Command {
         --no-dup-scan). V1 is the compatibility default; v2 scores files first, separates \
         supported inline tests, and marks results below 60% measurement coverage as \
         insufficient data. Reports at project, language, directory, and file levels. \
-        Use --top to control how many items are shown per level.")]
+        Use --top to limit the reported directories and files.")]
     Health(HealthArgs),
     /// Detect change hotspots (churn x complexity).
     #[command(
@@ -82,7 +84,8 @@ pub enum Command {
     #[command(
         long_about = "Save snapshots of codebase metrics and compare them over time. \
         Snapshots are stored in .codelens/snapshots/ as JSON files. References: \"latest\", \
-        \"latest~N\" (Nth before latest), or date prefix like \"2025-01-01\"."
+        \"latest~N\" (Nth before latest), or date prefix like \"2025-01-01\". Filter and \
+        scan options apply only to --save; --format and --output-file apply only to comparisons."
     )]
     Trend(TrendArgs),
     /// Run as an MCP server over stdio (for AI coding agents).
@@ -139,7 +142,11 @@ pub struct HealthArgs {
     pub filter: FilterArgs,
 
     #[command(flatten)]
-    pub output: OutputArgs,
+    pub output: InsightOutputArgs,
+
+    /// Health scoring pipeline [default: v1].
+    #[arg(long, value_enum, value_name = "VERSION")]
+    pub health_model: Option<HealthModelArg>,
 }
 
 #[derive(Args, Debug)]
@@ -153,7 +160,8 @@ pub struct HotspotArgs {
     pub since: String,
 
     /// Break the top hotspot files down to function level (approximate:
-    /// diff hunks intersected with heuristic function spans).
+    /// diff hunks intersected with heuristic function spans). Processes
+    /// at most 10 files and shows at most 5 functions per file.
     #[arg(long)]
     pub functions: bool,
 
@@ -161,7 +169,7 @@ pub struct HotspotArgs {
     pub filter: FilterArgs,
 
     #[command(flatten)]
-    pub output: OutputArgs,
+    pub output: InsightOutputArgs,
 }
 
 #[derive(Args, Debug)]
@@ -200,7 +208,7 @@ pub struct CouplingArgs {
     pub filter: FilterArgs,
 
     #[command(flatten)]
-    pub output: OutputArgs,
+    pub output: InsightOutputArgs,
 }
 
 #[derive(Args, Debug)]
@@ -221,7 +229,11 @@ pub struct DiffArgs {
     pub filter: FilterArgs,
 
     #[command(flatten)]
-    pub output: OutputArgs,
+    pub output: BasicOutputArgs,
+
+    /// Health scoring pipeline [default: v1].
+    #[arg(long, value_enum, value_name = "VERSION")]
+    pub health_model: Option<HealthModelArg>,
 }
 
 #[derive(Args, Debug)]
@@ -231,26 +243,31 @@ pub struct TrendArgs {
     pub paths: Vec<PathBuf>,
 
     /// Save a new snapshot.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["compare", "list"])]
     pub save: bool,
 
     /// Label for the snapshot.
-    #[arg(long)]
+    #[arg(long, requires = "save")]
     pub label: Option<String>,
 
     /// Compare two snapshot references (e.g. "latest~1 latest", "2026-04-01 latest").
-    #[arg(long, num_args = 2, value_names = ["FROM", "TO"])]
+    #[arg(
+        long,
+        num_args = 2,
+        value_names = ["FROM", "TO"],
+        conflicts_with_all = ["save", "list"]
+    )]
     pub compare: Option<Vec<String>>,
 
     /// List all snapshots.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["save", "compare"])]
     pub list: bool,
 
     #[command(flatten)]
     pub filter: FilterArgs,
 
     #[command(flatten)]
-    pub output: OutputArgs,
+    pub output: TrendOutputArgs,
 }
 
 #[derive(Args, Debug)]
@@ -309,10 +326,10 @@ pub struct EstimateArgs {
     #[command(flatten)]
     pub filter: FilterArgs,
     #[command(flatten)]
-    pub output: OutputArgs,
+    pub output: EstimateOutputArgs,
 }
 
-#[derive(ValueEnum, Clone, Copy, Debug, Default)]
+#[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ModelArg {
     CocomoBasic,
     Cocomo2,
@@ -346,7 +363,7 @@ pub enum LocomoPresetArg {
 }
 
 /// Filter options.
-#[derive(Args, Debug)]
+#[derive(Args, Clone, Debug, Default)]
 pub struct FilterArgs {
     /// Only count specified languages (comma-separated).
     #[arg(short, long, value_delimiter = ',')]
@@ -409,7 +426,7 @@ pub struct FilterArgs {
 }
 
 /// Output options.
-#[derive(Args, Debug)]
+#[derive(Args, Clone, Debug, Default)]
 pub struct OutputArgs {
     /// Output format [default: console].
     // Left as `Option` so config-file values are only overridden when the
@@ -421,31 +438,27 @@ pub struct OutputArgs {
     #[arg(short = 'O', long)]
     pub output_file: Option<PathBuf>,
 
-    /// Show only summary.
+    /// Hide detailed statistics tables in human-readable output.
     #[arg(short, long)]
     pub summary: bool,
 
-    /// Quiet mode (no output).
+    /// Quiet mode (no terminal output; an explicit -O file is still written).
     #[arg(short, long)]
     pub quiet: bool,
 
-    /// Verbose output.
-    #[arg(short, long)]
-    pub verbose: bool,
-
-    /// Sort order [default: lines].
+    /// Statistics table sort order [default: lines].
     #[arg(long, value_enum)]
     pub sort: Option<SortByArg>,
 
-    /// Show only top N results.
+    /// Limit health items and statistics tables to N results.
     #[arg(long)]
     pub top: Option<usize>,
 
-    /// Show per-file statistics (respects --sort and --top).
+    /// Show a per-file statistics table (respects --sort and --top).
     #[arg(long)]
     pub by_file: bool,
 
-    /// Show per-directory statistics as a tree (cumulative totals).
+    /// Show a per-directory statistics tree (cumulative totals).
     #[arg(long)]
     pub by_dir: bool,
 
@@ -456,6 +469,87 @@ pub struct OutputArgs {
     /// Show estimated LLM token counts and context-window fit.
     #[arg(long)]
     pub tokens: bool,
+}
+
+/// Output options shared by health, hotspot, and coupling reports.
+#[derive(Args, Clone, Debug, Default)]
+pub struct InsightOutputArgs {
+    /// Output format [default: console].
+    #[arg(short, long, value_enum)]
+    pub format: Option<OutputFormatArg>,
+
+    /// Output file path.
+    #[arg(short = 'O', long)]
+    pub output_file: Option<PathBuf>,
+
+    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    #[arg(short, long)]
+    pub quiet: bool,
+
+    /// Limit reported directories/files or ranked results to N.
+    #[arg(long)]
+    pub top: Option<usize>,
+}
+
+/// Output options for reports that do not expose report-item limits.
+#[derive(Args, Clone, Debug, Default)]
+pub struct BasicOutputArgs {
+    /// Output format [default: console].
+    #[arg(short, long, value_enum)]
+    pub format: Option<OutputFormatArg>,
+
+    /// Output file path.
+    #[arg(short = 'O', long)]
+    pub output_file: Option<PathBuf>,
+
+    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    #[arg(short, long)]
+    pub quiet: bool,
+}
+
+/// Output options for trend comparisons. SARIF has no trend finding semantics.
+#[derive(Args, Clone, Debug, Default)]
+pub struct TrendOutputArgs {
+    /// Output format [default: console].
+    #[arg(
+        short,
+        long,
+        value_enum,
+        conflicts_with_all = ["save", "list"]
+    )]
+    pub format: Option<NonSarifOutputFormatArg>,
+
+    /// Output file path (comparison mode only).
+    #[arg(short = 'O', long, conflicts_with_all = ["save", "list"])]
+    pub output_file: Option<PathBuf>,
+
+    /// Quiet mode (suppress terminal output; an explicit -O file is still written).
+    #[arg(short, long)]
+    pub quiet: bool,
+}
+
+/// Output options for cost estimation. SARIF has no estimation finding semantics.
+#[derive(Args, Clone, Debug, Default)]
+pub struct EstimateOutputArgs {
+    /// Output format [default: console].
+    #[arg(short, long, value_enum)]
+    pub format: Option<NonSarifOutputFormatArg>,
+
+    /// Output file path.
+    #[arg(short = 'O', long)]
+    pub output_file: Option<PathBuf>,
+
+    /// Hide per-language details in human-readable output (requires a single --model).
+    #[arg(short, long)]
+    pub summary: bool,
+
+    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    #[arg(short, long)]
+    pub quiet: bool,
+
+    /// Show only top N languages (requires a single --model).
+    #[arg(long)]
+    pub top: Option<usize>,
 }
 
 /// Advanced options.
@@ -480,14 +574,16 @@ pub struct AdvancedArgs {
     /// and MCP. V1 remains the default for compatibility; v2 scores files
     /// first, separates supported inline tests, and reports measurement
     /// confidence. Other subcommands are unaffected.
-    #[arg(long, global = true, value_enum, value_name = "VERSION")]
+    #[arg(long, value_enum, value_name = "VERSION")]
     pub health_model: Option<HealthModelArg>,
 
-    /// Configuration file path.
+    /// Configuration file path. By default, loads .codelens.toml from the
+    /// current directory. CLI flags override config values, which override
+    /// built-in defaults.
     #[arg(short, long, global = true)]
     pub config: Option<PathBuf>,
 
-    /// Don't load configuration files.
+    /// Don't load .codelens.toml or an explicitly selected config file.
     #[arg(long, global = true)]
     pub no_config: bool,
 
@@ -496,10 +592,6 @@ pub struct AdvancedArgs {
     /// the built-in entirely (verify with --list-languages).
     #[arg(long, global = true, value_name = "PATH")]
     pub languages_file: Option<PathBuf>,
-
-    /// Show git repository information.
-    #[arg(long, global = true)]
-    pub git_info: bool,
 
     /// List supported languages.
     #[arg(long)]
@@ -521,6 +613,415 @@ pub enum OutputFormatArg {
     Badge,
     /// SARIF 2.1.0 for GitHub code scanning / reviewdog.
     Sarif,
+}
+
+/// Output formats for reports that do not support SARIF.
+#[derive(ValueEnum, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NonSarifOutputFormatArg {
+    #[default]
+    Console,
+    Json,
+    Csv,
+    Markdown,
+    Html,
+    Openmetrics,
+    Badge,
+}
+
+impl Cli {
+    pub fn parse_validated() -> Self {
+        Self::try_parse()
+            .and_then(Self::validate)
+            .unwrap_or_else(|error| error.exit())
+    }
+
+    #[cfg(test)]
+    pub fn try_parse_validated_from<I, T>(args: I) -> Result<Self, clap::Error>
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<std::ffi::OsString> + Clone,
+    {
+        Self::try_parse_from(args).and_then(Self::validate)
+    }
+
+    fn validate(mut self) -> Result<Self, clap::Error> {
+        if self.advanced.list_languages {
+            if self.command.is_some() {
+                return Err(cli_argument_error(
+                    "--list-languages cannot be combined with a subcommand",
+                ));
+            }
+            if !self.paths.is_empty() {
+                return Err(cli_argument_error(
+                    "--list-languages does not accept analysis paths",
+                ));
+            }
+            if let Some(option) = self
+                .filter
+                .first_specified()
+                .or_else(|| self.output.first_specified())
+            {
+                return Err(cli_argument_error(format!(
+                    "{option} is not used by --list-languages"
+                )));
+            }
+            let unrelated = [
+                (self.advanced.threads.is_some(), "--threads"),
+                (self.advanced.no_dup_scan, "--no-dup-scan"),
+                (self.advanced.health_model.is_some(), "--health-model"),
+                (self.advanced.config.is_some(), "--config"),
+                (self.advanced.no_config, "--no-config"),
+            ]
+            .into_iter()
+            .find_map(|(specified, name)| specified.then_some(name));
+            if let Some(option) = unrelated {
+                return Err(cli_argument_error(format!(
+                    "{option} is not used by --list-languages"
+                )));
+            }
+            return Ok(self);
+        }
+
+        if self.command.is_some() && !self.paths.is_empty() {
+            return Err(cli_argument_error(
+                "PATHS must follow the subcommand (for example, `codelens health src`)",
+            ));
+        }
+
+        let root_filter = self.filter.clone();
+        let root_output = self.output.clone();
+        let root_health_model = self.advanced.health_model;
+        let root_threads = self.advanced.threads;
+        let root_no_dup_scan = self.advanced.no_dup_scan;
+        let root_languages_file = self.advanced.languages_file.clone();
+        let root_config = self.advanced.config.clone();
+        let root_no_config = self.advanced.no_config;
+
+        if let Some(command) = self.command.as_mut() {
+            match command {
+                Command::Health(args) => {
+                    args.filter.inherit(&root_filter);
+                    args.output.inherit(&root_output, false, true)?;
+                    self.advanced.health_model = args.health_model.or(root_health_model);
+                }
+                Command::Hotspot(args) => {
+                    reject_health_model(root_health_model, "hotspot")?;
+                    args.filter.inherit(&root_filter);
+                    args.output.inherit(&root_output, false, true)?;
+                }
+                Command::Coupling(args) => {
+                    reject_health_model(root_health_model, "coupling")?;
+                    args.filter.inherit(&root_filter);
+                    args.output.inherit(&root_output, false, true)?;
+                }
+                Command::Diff(args) => {
+                    args.filter.inherit(&root_filter);
+                    args.output.inherit(&root_output)?;
+                    self.advanced.health_model = args.health_model.or(root_health_model);
+                }
+                Command::Trend(args) => {
+                    reject_health_model(root_health_model, "trend")?;
+                    args.filter.inherit(&root_filter);
+                    args.output.inherit(&root_output)?;
+                    if (args.save || args.list)
+                        && (args.output.format.is_some() || args.output.output_file.is_some())
+                    {
+                        return Err(cli_argument_error(
+                            "--format and --output-file are only supported when trend compares snapshots",
+                        ));
+                    }
+                    if !args.save {
+                        if let Some(filter) = args.filter.first_specified() {
+                            return Err(cli_argument_error(format!(
+                                "{filter} is only supported with trend --save"
+                            )));
+                        }
+                        let scan_option = [
+                            (root_threads.is_some(), "--threads"),
+                            (root_no_dup_scan, "--no-dup-scan"),
+                            (root_languages_file.is_some(), "--languages-file"),
+                        ]
+                        .into_iter()
+                        .find_map(|(specified, name)| specified.then_some(name));
+                        if let Some(option) = scan_option {
+                            return Err(cli_argument_error(format!(
+                                "{option} is only supported with trend --save"
+                            )));
+                        }
+                    }
+                    if args.list && (root_config.is_some() || root_no_config) {
+                        return Err(cli_argument_error(
+                            "--config and --no-config are not used by trend --list",
+                        ));
+                    }
+                }
+                #[cfg(feature = "mcp")]
+                Command::Mcp => {
+                    if let Some(option) = root_output.first_specified() {
+                        return Err(cli_argument_error(format!(
+                            "{option} is not supported by the mcp command"
+                        )));
+                    }
+                    reject_root_output(&root_output, false, false)?;
+                }
+                Command::Estimate(args) => {
+                    reject_health_model(root_health_model, "estimate")?;
+                    args.filter.inherit(&root_filter);
+                    args.output.inherit(&root_output)?;
+                    if args.model == ModelArg::All
+                        && (args.output.summary || args.output.top.is_some())
+                    {
+                        return Err(cli_argument_error(
+                            "--summary and --top require a single estimate --model",
+                        ));
+                    }
+                }
+            }
+        }
+
+        Ok(self)
+    }
+}
+
+fn reject_health_model(model: Option<HealthModelArg>, command: &str) -> Result<(), clap::Error> {
+    if model.is_some() {
+        return Err(cli_argument_error(format!(
+            "--health-model is not supported by the {command} command"
+        )));
+    }
+    Ok(())
+}
+
+fn cli_argument_error(message: impl Into<String>) -> clap::Error {
+    Cli::command().error(ErrorKind::ArgumentConflict, message.into())
+}
+
+fn reject_root_output(
+    root: &OutputArgs,
+    allow_summary: bool,
+    allow_top: bool,
+) -> Result<(), clap::Error> {
+    let unsupported = [
+        (root.summary && !allow_summary, "--summary"),
+        (root.sort.is_some(), "--sort"),
+        (root.top.is_some() && !allow_top, "--top"),
+        (root.by_file, "--by-file"),
+        (root.by_dir, "--by-dir"),
+        (root.dir_depth.is_some(), "--dir-depth"),
+        (root.tokens, "--tokens"),
+    ]
+    .into_iter()
+    .find_map(|(specified, name)| specified.then_some(name));
+
+    if let Some(name) = unsupported {
+        return Err(cli_argument_error(format!(
+            "{name} is not supported by this subcommand"
+        )));
+    }
+    Ok(())
+}
+
+impl FilterArgs {
+    fn first_specified(&self) -> Option<&'static str> {
+        [
+            (self.lang.is_some(), "--lang"),
+            (self.exclude.is_some(), "--exclude"),
+            (self.exclude_files.is_some(), "--exclude-files"),
+            (self.include_files.is_some(), "--include-files"),
+            (self.min_lines.is_some(), "--min-lines"),
+            (self.max_lines.is_some(), "--max-lines"),
+            (self.depth.is_some(), "--depth"),
+            (self.count_as.is_some(), "--count-as"),
+            (self.all, "--all"),
+            (self.no_gitignore, "--no-gitignore"),
+            (self.no_smart_exclude, "--no-smart-exclude"),
+            (self.no_duplicates, "--no-duplicates"),
+            (self.no_min_gen, "--no-min-gen"),
+            (self.no_linguist, "--no-linguist"),
+        ]
+        .into_iter()
+        .find_map(|(specified, name)| specified.then_some(name))
+    }
+
+    fn inherit(&mut self, root: &Self) {
+        self.lang = self.lang.take().or_else(|| root.lang.clone());
+        self.exclude = self.exclude.take().or_else(|| root.exclude.clone());
+        self.exclude_files = self
+            .exclude_files
+            .take()
+            .or_else(|| root.exclude_files.clone());
+        self.include_files = self
+            .include_files
+            .take()
+            .or_else(|| root.include_files.clone());
+        self.min_lines = self.min_lines.or(root.min_lines);
+        self.max_lines = self.max_lines.or(root.max_lines);
+        self.depth = self.depth.or(root.depth);
+        self.count_as = self.count_as.take().or_else(|| root.count_as.clone());
+        self.all |= root.all;
+        self.no_gitignore |= root.no_gitignore;
+        self.no_smart_exclude |= root.no_smart_exclude;
+        self.no_duplicates |= root.no_duplicates;
+        self.no_min_gen |= root.no_min_gen;
+        self.no_linguist |= root.no_linguist;
+    }
+}
+
+impl InsightOutputArgs {
+    fn inherit(
+        &mut self,
+        root: &OutputArgs,
+        allow_summary: bool,
+        allow_top: bool,
+    ) -> Result<(), clap::Error> {
+        reject_root_output(root, allow_summary, allow_top)?;
+        self.format = self.format.or(root.format);
+        if self.output_file.is_none() {
+            self.output_file.clone_from(&root.output_file);
+        }
+        self.quiet |= root.quiet;
+        self.top = self.top.or(root.top);
+        Ok(())
+    }
+
+    pub fn to_output_args(&self) -> OutputArgs {
+        OutputArgs {
+            format: self.format,
+            output_file: self.output_file.clone(),
+            quiet: self.quiet,
+            top: self.top,
+            ..Default::default()
+        }
+    }
+}
+
+impl BasicOutputArgs {
+    fn inherit(&mut self, root: &OutputArgs) -> Result<(), clap::Error> {
+        reject_root_output(root, false, false)?;
+        self.format = self.format.or(root.format);
+        if self.output_file.is_none() {
+            self.output_file.clone_from(&root.output_file);
+        }
+        self.quiet |= root.quiet;
+        Ok(())
+    }
+
+    pub fn to_output_args(&self) -> OutputArgs {
+        OutputArgs {
+            format: self.format,
+            output_file: self.output_file.clone(),
+            quiet: self.quiet,
+            ..Default::default()
+        }
+    }
+}
+
+impl TrendOutputArgs {
+    fn inherit(&mut self, root: &OutputArgs) -> Result<(), clap::Error> {
+        reject_root_output(root, false, false)?;
+        if self.format.is_none() {
+            self.format = root
+                .format
+                .map(NonSarifOutputFormatArg::try_from)
+                .transpose()?;
+        }
+        if self.output_file.is_none() {
+            self.output_file.clone_from(&root.output_file);
+        }
+        self.quiet |= root.quiet;
+        Ok(())
+    }
+
+    pub fn to_output_args(&self) -> OutputArgs {
+        OutputArgs {
+            format: self.format.map(OutputFormatArg::from),
+            output_file: self.output_file.clone(),
+            quiet: self.quiet,
+            ..Default::default()
+        }
+    }
+}
+
+impl EstimateOutputArgs {
+    fn inherit(&mut self, root: &OutputArgs) -> Result<(), clap::Error> {
+        reject_root_output(root, true, true)?;
+        if self.format.is_none() {
+            self.format = root
+                .format
+                .map(NonSarifOutputFormatArg::try_from)
+                .transpose()?;
+        }
+        if self.output_file.is_none() {
+            self.output_file.clone_from(&root.output_file);
+        }
+        self.summary |= root.summary;
+        self.quiet |= root.quiet;
+        self.top = self.top.or(root.top);
+        Ok(())
+    }
+
+    pub fn to_output_args(&self) -> OutputArgs {
+        OutputArgs {
+            format: self.format.map(OutputFormatArg::from),
+            output_file: self.output_file.clone(),
+            summary: self.summary,
+            quiet: self.quiet,
+            top: self.top,
+            ..Default::default()
+        }
+    }
+}
+
+impl OutputArgs {
+    fn first_specified(&self) -> Option<&'static str> {
+        [
+            (self.format.is_some(), "--format"),
+            (self.output_file.is_some(), "--output-file"),
+            (self.summary, "--summary"),
+            (self.quiet, "--quiet"),
+            (self.sort.is_some(), "--sort"),
+            (self.top.is_some(), "--top"),
+            (self.by_file, "--by-file"),
+            (self.by_dir, "--by-dir"),
+            (self.dir_depth.is_some(), "--dir-depth"),
+            (self.tokens, "--tokens"),
+        ]
+        .into_iter()
+        .find_map(|(specified, name)| specified.then_some(name))
+    }
+}
+
+impl From<NonSarifOutputFormatArg> for OutputFormatArg {
+    fn from(format: NonSarifOutputFormatArg) -> Self {
+        match format {
+            NonSarifOutputFormatArg::Console => Self::Console,
+            NonSarifOutputFormatArg::Json => Self::Json,
+            NonSarifOutputFormatArg::Csv => Self::Csv,
+            NonSarifOutputFormatArg::Markdown => Self::Markdown,
+            NonSarifOutputFormatArg::Html => Self::Html,
+            NonSarifOutputFormatArg::Openmetrics => Self::Openmetrics,
+            NonSarifOutputFormatArg::Badge => Self::Badge,
+        }
+    }
+}
+
+impl TryFrom<OutputFormatArg> for NonSarifOutputFormatArg {
+    type Error = clap::Error;
+
+    fn try_from(format: OutputFormatArg) -> Result<Self, Self::Error> {
+        match format {
+            OutputFormatArg::Console => Ok(Self::Console),
+            OutputFormatArg::Json => Ok(Self::Json),
+            OutputFormatArg::Csv => Ok(Self::Csv),
+            OutputFormatArg::Markdown => Ok(Self::Markdown),
+            OutputFormatArg::Html => Ok(Self::Html),
+            OutputFormatArg::Openmetrics => Ok(Self::Openmetrics),
+            OutputFormatArg::Badge => Ok(Self::Badge),
+            OutputFormatArg::Sarif => Err(cli_argument_error(
+                "SARIF output is not supported by this subcommand",
+            )),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -623,7 +1124,6 @@ const EXAMPLES: &str = "\
   \x1b[1;36mcodelens -f json -O stats.json\x1b[0m  \x1b[2m# Output JSON to file\x1b[0m
   \x1b[1;36mcodelens --exclude vendor,dist\x1b[0m  \x1b[2m# Exclude directories\x1b[0m
   \x1b[1;36mcodelens --top 20 --sort code\x1b[0m   \x1b[2m# Show top 20 by code lines\x1b[0m
-  \x1b[1;36mcodelens --git-info\x1b[0m             \x1b[2m# Include git information\x1b[0m
   \x1b[1;36mcodelens --list-languages\x1b[0m       \x1b[2m# List supported languages\x1b[0m
   \x1b[1;36mcodelens --no-dup-scan\x1b[0m          \x1b[2m# Skip duplication scan (saves memory)\x1b[0m
   \x1b[1;36mcodelens --languages-file my.toml\x1b[0m  \x1b[2m# Custom language definitions\x1b[0m
@@ -690,10 +1190,12 @@ mod tests {
 
     #[test]
     fn health_model_accepts_only_supported_versions() {
-        let cli = Cli::try_parse_from(["codelens", "--health-model", "v1"]).unwrap();
+        let cli = Cli::try_parse_validated_from(["codelens", "--health-model", "v1"]).unwrap();
         assert_eq!(cli.advanced.health_model, Some(HealthModelArg::V1));
 
-        let cli = Cli::try_parse_from(["codelens", "health", ".", "--health-model", "v2"]).unwrap();
+        let cli =
+            Cli::try_parse_validated_from(["codelens", "health", ".", "--health-model", "v2"])
+                .unwrap();
         assert_eq!(cli.advanced.health_model, Some(HealthModelArg::V2));
 
         let error = Cli::try_parse_from(["codelens", "--health-model", "future"])
@@ -757,6 +1259,196 @@ mod tests {
                 .unwrap_err()
                 .to_string();
             assert!(error.contains("FORMAT=FILE"), "unexpected error: {error}");
+        }
+    }
+
+    #[test]
+    fn shared_filter_and_output_options_work_before_or_after_subcommand() {
+        for argv in [
+            vec![
+                "codelens", "-f", "json", "--quiet", "--lang", "rust", "health", ".",
+            ],
+            vec![
+                "codelens", "health", ".", "-f", "json", "--quiet", "--lang", "rust",
+            ],
+        ] {
+            let cli = Cli::try_parse_validated_from(argv).unwrap();
+            let Command::Health(args) = cli.command.unwrap() else {
+                panic!("expected health command");
+            };
+            assert_eq!(args.filter.lang, Some(vec!["rust".to_string()]));
+            assert_eq!(args.output.format, Some(OutputFormatArg::Json));
+            assert!(args.output.quiet);
+        }
+    }
+
+    #[test]
+    fn root_only_output_options_are_rejected_for_subcommands() {
+        for flag in ["--by-file", "--by-dir", "--tokens", "--summary"] {
+            let error = Cli::try_parse_validated_from(["codelens", flag, "health", "."])
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("not supported"), "unexpected error: {error}");
+        }
+    }
+
+    #[test]
+    fn root_paths_cannot_precede_a_subcommand() {
+        let error = Cli::try_parse_validated_from(["codelens", "src", "health"])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("PATHS must follow the subcommand"));
+
+        let help = Cli::command().render_long_help().to_string();
+        assert!(!help.contains("[PATHS]... [COMMAND]"));
+        assert!(help.contains("codelens [OPTIONS] <COMMAND>"));
+    }
+
+    #[test]
+    fn trend_modes_are_exclusive_and_label_requires_save() {
+        for argv in [
+            vec!["codelens", "trend", "--save", "--list"],
+            vec![
+                "codelens",
+                "trend",
+                "--save",
+                "--compare",
+                "latest~1",
+                "latest",
+            ],
+            vec!["codelens", "trend", "--label", "release"],
+        ] {
+            assert!(Cli::try_parse_validated_from(argv).is_err());
+        }
+    }
+
+    #[test]
+    fn trend_rejects_mode_specific_options_in_the_wrong_mode() {
+        for argv in [
+            vec!["codelens", "trend", "--lang", "rust"],
+            vec!["codelens", "trend", "--list", "--threads", "2"],
+            vec!["codelens", "-f", "json", "trend", "--save"],
+            vec!["codelens", "trend", "--save", "-O", "snapshot.json"],
+            vec!["codelens", "trend", "--list", "--config", "custom.toml"],
+        ] {
+            assert!(Cli::try_parse_validated_from(argv).is_err());
+        }
+
+        Cli::try_parse_validated_from(["codelens", "trend", "--save", "--lang", "rust", "--quiet"])
+            .unwrap();
+        Cli::try_parse_validated_from([
+            "codelens",
+            "trend",
+            "--compare",
+            "latest~1",
+            "latest",
+            "-f",
+            "json",
+            "-O",
+            "trend.json",
+            "--quiet",
+        ])
+        .unwrap();
+    }
+
+    #[test]
+    fn estimate_detail_controls_require_a_single_model() {
+        for flag in ["--summary", "--top"] {
+            let mut argv = vec!["codelens", "estimate", flag];
+            if flag == "--top" {
+                argv.push("5");
+            }
+            assert!(Cli::try_parse_validated_from(argv).is_err());
+        }
+
+        Cli::try_parse_validated_from([
+            "codelens",
+            "estimate",
+            "--model",
+            "locomo",
+            "--summary",
+            "--top",
+            "5",
+        ])
+        .unwrap();
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn mcp_rejects_report_output_options() {
+        let error = Cli::try_parse_validated_from(["codelens", "--quiet", "mcp"])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("not supported"));
+    }
+
+    #[test]
+    fn list_languages_rejects_unrelated_analysis_options() {
+        for argv in [
+            vec!["codelens", "--quiet", "--list-languages"],
+            vec!["codelens", "src", "--list-languages"],
+            vec!["codelens", "--list-languages", "health"],
+            vec!["codelens", "--config", "custom.toml", "--list-languages"],
+        ] {
+            assert!(Cli::try_parse_validated_from(argv).is_err());
+        }
+
+        Cli::try_parse_validated_from([
+            "codelens",
+            "--languages-file",
+            "custom.toml",
+            "--list-languages",
+        ])
+        .unwrap();
+    }
+
+    #[test]
+    fn trend_and_estimate_reject_sarif_during_parsing() {
+        for argv in [
+            vec!["codelens", "trend", "-f", "sarif"],
+            vec!["codelens", "estimate", "-f", "sarif"],
+            vec!["codelens", "-f", "sarif", "trend"],
+            vec!["codelens", "-f", "sarif", "estimate"],
+        ] {
+            let error = Cli::try_parse_validated_from(argv).unwrap_err().to_string();
+            assert!(
+                error.to_lowercase().contains("sarif"),
+                "unexpected error: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn subcommand_help_only_lists_effective_output_options() {
+        let mut command = Cli::command();
+        let health = command
+            .find_subcommand_mut("health")
+            .unwrap()
+            .render_long_help()
+            .to_string();
+        assert!(health.contains("reported directories and files"));
+        for unsupported in ["--by-file", "--by-dir", "--dir-depth", "--tokens", "--sort"] {
+            assert!(
+                !health.contains(unsupported),
+                "health advertised {unsupported}"
+            );
+        }
+
+        let hotspot = command
+            .find_subcommand_mut("hotspot")
+            .unwrap()
+            .render_long_help()
+            .to_string();
+        assert!(hotspot.contains("at most 10 files"));
+        assert!(hotspot.contains("at most 5 functions per file"));
+
+        for name in ["trend", "estimate"] {
+            let help = command
+                .find_subcommand_mut(name)
+                .unwrap()
+                .render_long_help()
+                .to_string();
+            assert!(!help.contains("sarif"), "{name} advertised SARIF");
         }
     }
 }
