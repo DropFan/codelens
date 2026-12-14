@@ -29,7 +29,7 @@ pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    /// Directories to analyze (defaults to current directory).
+    /// Files or directories to analyze (defaults to current directory).
     pub paths: Vec<PathBuf>,
 
     #[command(flatten)]
@@ -112,7 +112,7 @@ pub enum Command {
 
 #[derive(Args, Debug)]
 pub struct HealthArgs {
-    /// Directories to analyze (defaults to current directory).
+    /// Files or directories to analyze (defaults to current directory).
     #[arg(default_value = ".")]
     pub paths: Vec<PathBuf>,
 
@@ -151,7 +151,7 @@ pub struct HealthArgs {
 
 #[derive(Args, Debug)]
 pub struct HotspotArgs {
-    /// Directories to analyze (defaults to current directory).
+    /// Files or directories to analyze (defaults to current directory).
     #[arg(default_value = ".")]
     pub paths: Vec<PathBuf>,
 
@@ -174,7 +174,7 @@ pub struct HotspotArgs {
 
 #[derive(Args, Debug)]
 pub struct CouplingArgs {
-    /// Directories to analyze (defaults to current directory).
+    /// Files or directories to analyze (defaults to current directory).
     #[arg(default_value = ".")]
     pub paths: Vec<PathBuf>,
 
@@ -284,7 +284,7 @@ pub struct McpArgs {
 
 #[derive(Args, Debug)]
 pub struct EstimateArgs {
-    /// Directories to analyze (defaults to current directory).
+    /// Files or directories to analyze (defaults to current directory).
     #[arg(default_value = ".")]
     pub paths: Vec<PathBuf>,
 
@@ -454,7 +454,8 @@ pub struct OutputArgs {
     #[arg(short, long)]
     pub summary: bool,
 
-    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    /// Suppress report output on stdout; warnings and errors still use stderr.
+    /// An explicit -O file is still written.
     #[arg(short, long)]
     pub quiet: bool,
 
@@ -494,7 +495,8 @@ pub struct InsightOutputArgs {
     #[arg(short = 'O', long)]
     pub output_file: Option<PathBuf>,
 
-    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    /// Suppress report output on stdout; warnings and errors still use stderr.
+    /// An explicit -O file is still written.
     #[arg(short, long)]
     pub quiet: bool,
 
@@ -514,7 +516,8 @@ pub struct BasicOutputArgs {
     #[arg(short = 'O', long)]
     pub output_file: Option<PathBuf>,
 
-    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    /// Suppress report output on stdout; warnings and errors still use stderr.
+    /// An explicit -O file is still written.
     #[arg(short, long)]
     pub quiet: bool,
 }
@@ -535,7 +538,8 @@ pub struct TrendOutputArgs {
     #[arg(short = 'O', long, conflicts_with_all = ["save", "list"])]
     pub output_file: Option<PathBuf>,
 
-    /// Quiet mode (suppress terminal output; an explicit -O file is still written).
+    /// Suppress report output on stdout; warnings and errors still use stderr.
+    /// An explicit -O file is still written.
     #[arg(short, long)]
     pub quiet: bool,
 }
@@ -555,7 +559,8 @@ pub struct EstimateOutputArgs {
     #[arg(short, long)]
     pub summary: bool,
 
-    /// Quiet mode (no terminal output; an explicit -O file is still written).
+    /// Suppress report output on stdout; warnings and errors still use stderr.
+    /// An explicit -O file is still written.
     #[arg(short, long)]
     pub quiet: bool,
 
@@ -1878,6 +1883,42 @@ mod tests {
                 .render_long_help()
                 .to_string();
             assert!(!help.contains("sarif"), "{name} advertised SARIF");
+        }
+    }
+
+    #[test]
+    fn help_describes_path_inputs_and_quiet_stderr_behavior() {
+        let root = Cli::command().render_long_help().to_string();
+        assert!(root.contains("Files or directories to analyze"));
+        assert!(root.contains("warnings and errors still use stderr"));
+
+        let mut command = Cli::command();
+        for name in ["health", "hotspot", "coupling", "estimate"] {
+            let help = command
+                .find_subcommand_mut(name)
+                .unwrap()
+                .render_long_help()
+                .to_string();
+            assert!(
+                help.contains("Files or directories to analyze"),
+                "{name} did not describe file inputs"
+            );
+            assert!(
+                help.contains("warnings and errors still use stderr"),
+                "{name} did not describe quiet mode"
+            );
+        }
+
+        for name in ["diff", "trend"] {
+            let help = command
+                .find_subcommand_mut(name)
+                .unwrap()
+                .render_long_help()
+                .to_string();
+            assert!(
+                help.contains("warnings and errors still use stderr"),
+                "{name} did not describe quiet mode"
+            );
         }
     }
 }

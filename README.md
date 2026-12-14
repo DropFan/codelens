@@ -47,8 +47,8 @@ cargo build --release
 # Analyze current directory
 codelens
 
-# Analyze specific directories
-codelens src tests
+# Analyze specific files or directories
+codelens src tests build.rs
 
 # Only count specific languages
 codelens -l rust,go,python
@@ -69,7 +69,7 @@ codelens --exclude vendor,dist,node_modules
 codelens --list-languages
 ```
 
-Shared filter and basic output flags can appear before or after a subcommand,
+Shared filter and basic output flags can appear before or after a report subcommand,
 for example `codelens -f json health .` and `codelens health . -f json` are
 equivalent. Paths belong after the subcommand (`codelens health src`); putting
 paths before a subcommand is rejected instead of being interpreted
@@ -257,6 +257,13 @@ codelens estimate . --avg-wage 120000      # Custom salary across all models
 | OpenMetrics | `-f openmetrics` | All report commands |
 | Badge | `-f badge` | All report commands |
 | SARIF | `-f sarif` | Default, health, hotspot, coupling, and diff; not trend or estimate |
+
+Console, JSON, Markdown, and HTML preserve the full report. CSV flattens reports
+into tables; for the default combined command it contains analysis statistics
+only and labels the omitted health and estimation sections in its header.
+OpenMetrics exports scrape-oriented numeric metrics, Badge exports one
+shields.io value, and SARIF exports actionable findings rather than every
+report field.
 
 For health reports that need several files, repeat `--emit FORMAT=FILE` to
 render them from one scan. All formats in the table are accepted.
