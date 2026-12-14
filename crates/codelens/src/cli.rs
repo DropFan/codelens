@@ -289,37 +289,37 @@ pub struct EstimateArgs {
     pub overhead: f64,
 
     // ── COCOMO Basic params ──
-    /// COCOMO project type.
-    #[arg(long, value_enum, default_value = "organic")]
-    pub project_type: ProjectTypeArg,
-    /// Effort Adjustment Factor (COCOMO).
-    #[arg(long, default_value = "1.0")]
-    pub eaf: f64,
+    /// COCOMO project type (cocomo-basic/all only) [default: organic].
+    #[arg(long, value_enum)]
+    pub project_type: Option<ProjectTypeArg>,
+    /// Effort Adjustment Factor (cocomo-basic/cocomo2/all only) [default: 1.0].
+    #[arg(long)]
+    pub eaf: Option<f64>,
 
     // ── COCOMO II params ──
-    /// COCOMO II scale factor sum (default: 18.97 = all nominal).
+    /// COCOMO II scale factor sum (cocomo2/all only) [default: 18.97].
     #[arg(long)]
     pub sf_sum: Option<f64>,
 
     // ── Putnam params ──
-    /// Putnam productivity constant Ck.
-    #[arg(long, default_value = "8000")]
-    pub ck: f64,
-    /// Putnam manpower buildup index D0.
-    #[arg(long, default_value = "15")]
-    pub d0: f64,
+    /// Putnam productivity constant Ck (putnam/all only) [default: 8000].
+    #[arg(long)]
+    pub ck: Option<f64>,
+    /// Putnam manpower buildup index D0 (putnam/all only) [default: 15].
+    #[arg(long)]
+    pub d0: Option<f64>,
 
     // ── LOCOMO params ──
-    /// LOCOMO pricing preset [default: medium].
+    /// LOCOMO pricing preset (locomo/all only) [default: medium].
     #[arg(long, value_enum)]
     pub locomo_preset: Option<LocomoPresetArg>,
-    /// LLM input price per 1M tokens (overrides preset) [default: 3.0].
+    /// LLM input price per 1M tokens (locomo/all only; overrides preset).
     #[arg(long)]
     pub llm_input_price: Option<f64>,
-    /// LLM output price per 1M tokens (overrides preset) [default: 15.0].
+    /// LLM output price per 1M tokens (locomo/all only; overrides preset).
     #[arg(long)]
     pub llm_output_price: Option<f64>,
-    /// LLM tokens per second (overrides preset) [default: 50].
+    /// LLM tokens per second (locomo/all only; overrides preset).
     #[arg(long)]
     pub llm_tps: Option<f64>,
 
@@ -769,6 +769,7 @@ impl Cli {
                     args.filter.inherit(&root_filter);
                     args.output.inherit(&root_output)?;
                     validate_estimate_numeric_args(args)?;
+                    validate_estimate_model_args(args)?;
                     if args.model == ModelArg::All
                         && (args.output.summary || args.output.top.is_some())
                     {
@@ -837,12 +838,18 @@ fn validate_filter_args(args: &FilterArgs) -> Result<(), clap::Error> {
 fn validate_estimate_numeric_args(args: &EstimateArgs) -> Result<(), clap::Error> {
     validate_non_negative("--avg-wage", args.avg_wage)?;
     validate_non_negative("--overhead", args.overhead)?;
-    validate_positive("--eaf", args.eaf)?;
+    if let Some(value) = args.eaf {
+        validate_positive("--eaf", value)?;
+    }
     if let Some(value) = args.sf_sum {
         validate_non_negative("--sf-sum", value)?;
     }
-    validate_positive("--ck", args.ck)?;
-    validate_positive("--d0", args.d0)?;
+    if let Some(value) = args.ck {
+        validate_positive("--ck", value)?;
+    }
+    if let Some(value) = args.d0 {
+        validate_positive("--d0", value)?;
+    }
     if let Some(value) = args.llm_input_price {
         validate_non_negative("--llm-input-price", value)?;
     }
@@ -851,6 +858,73 @@ fn validate_estimate_numeric_args(args: &EstimateArgs) -> Result<(), clap::Error
     }
     if let Some(value) = args.llm_tps {
         validate_positive("--llm-tps", value)?;
+    }
+    Ok(())
+}
+
+fn validate_estimate_model_args(args: &EstimateArgs) -> Result<(), clap::Error> {
+    let (model, unsupported) = match args.model {
+        ModelArg::All => return Ok(()),
+        ModelArg::CocomoBasic => (
+            "cocomo-basic",
+            [
+                (args.sf_sum.is_some(), "--sf-sum"),
+                (args.ck.is_some(), "--ck"),
+                (args.d0.is_some(), "--d0"),
+                (args.locomo_preset.is_some(), "--locomo-preset"),
+                (args.llm_input_price.is_some(), "--llm-input-price"),
+                (args.llm_output_price.is_some(), "--llm-output-price"),
+                (args.llm_tps.is_some(), "--llm-tps"),
+            ]
+            .into_iter()
+            .find_map(|(specified, name)| specified.then_some(name)),
+        ),
+        ModelArg::Cocomo2 => (
+            "cocomo2",
+            [
+                (args.project_type.is_some(), "--project-type"),
+                (args.ck.is_some(), "--ck"),
+                (args.d0.is_some(), "--d0"),
+                (args.locomo_preset.is_some(), "--locomo-preset"),
+                (args.llm_input_price.is_some(), "--llm-input-price"),
+                (args.llm_output_price.is_some(), "--llm-output-price"),
+                (args.llm_tps.is_some(), "--llm-tps"),
+            ]
+            .into_iter()
+            .find_map(|(specified, name)| specified.then_some(name)),
+        ),
+        ModelArg::Putnam => (
+            "putnam",
+            [
+                (args.project_type.is_some(), "--project-type"),
+                (args.eaf.is_some(), "--eaf"),
+                (args.sf_sum.is_some(), "--sf-sum"),
+                (args.locomo_preset.is_some(), "--locomo-preset"),
+                (args.llm_input_price.is_some(), "--llm-input-price"),
+                (args.llm_output_price.is_some(), "--llm-output-price"),
+                (args.llm_tps.is_some(), "--llm-tps"),
+            ]
+            .into_iter()
+            .find_map(|(specified, name)| specified.then_some(name)),
+        ),
+        ModelArg::Locomo => (
+            "locomo",
+            [
+                (args.project_type.is_some(), "--project-type"),
+                (args.eaf.is_some(), "--eaf"),
+                (args.sf_sum.is_some(), "--sf-sum"),
+                (args.ck.is_some(), "--ck"),
+                (args.d0.is_some(), "--d0"),
+            ]
+            .into_iter()
+            .find_map(|(specified, name)| specified.then_some(name)),
+        ),
+    };
+
+    if let Some(option) = unsupported {
+        return Err(cli_argument_error(format!(
+            "{option} is not used by estimate --model {model}"
+        )));
     }
     Ok(())
 }
@@ -1475,6 +1549,56 @@ mod tests {
             "--summary",
             "--top",
             "5",
+        ])
+        .unwrap();
+    }
+
+    #[test]
+    fn estimate_rejects_parameters_that_do_not_affect_the_selected_model() {
+        for argv in [
+            vec!["codelens", "estimate", "--model", "locomo", "--ck", "1"],
+            vec!["codelens", "estimate", "--model", "putnam", "--eaf", "2"],
+            vec![
+                "codelens",
+                "estimate",
+                "--model",
+                "cocomo-basic",
+                "--sf-sum",
+                "20",
+            ],
+            vec![
+                "codelens",
+                "estimate",
+                "--model",
+                "cocomo2",
+                "--project-type",
+                "embedded",
+            ],
+        ] {
+            let error = Cli::try_parse_validated_from(argv).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::ArgumentConflict);
+            assert!(error
+                .to_string()
+                .contains("is not used by estimate --model"));
+        }
+
+        Cli::try_parse_validated_from([
+            "codelens",
+            "estimate",
+            "--model",
+            "all",
+            "--project-type",
+            "embedded",
+            "--eaf",
+            "2",
+            "--sf-sum",
+            "20",
+            "--ck",
+            "9000",
+            "--d0",
+            "20",
+            "--locomo-preset",
+            "large",
         ])
         .unwrap();
     }

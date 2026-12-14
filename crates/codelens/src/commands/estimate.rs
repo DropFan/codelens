@@ -41,27 +41,44 @@ pub(crate) fn run_estimate(args: &cli::EstimateArgs, advanced: &cli::AdvancedArg
 
 fn build_model(args: &cli::EstimateArgs) -> Box<dyn codelens_core::EstimationModel> {
     match args.model {
-        cli::ModelArg::CocomoBasic | cli::ModelArg::All => {
-            Box::new(codelens_core::CocomoBasicModel {
-                project_type: args.project_type.into(),
-                eaf: args.eaf,
-            })
-        }
-        cli::ModelArg::Cocomo2 => {
-            let mut m = codelens_core::CocomoIIModel::default();
-            if let Some(sf) = args.sf_sum {
-                let per_factor = sf / 5.0;
-                m.scale_factors = [per_factor; 5];
-            }
-            m.eaf = args.eaf;
-            Box::new(m)
-        }
-        cli::ModelArg::Putnam => Box::new(codelens_core::PutnamModel {
-            ck: args.ck,
-            d0: args.d0,
-        }),
+        cli::ModelArg::CocomoBasic | cli::ModelArg::All => Box::new(build_cocomo_basic(args)),
+        cli::ModelArg::Cocomo2 => Box::new(build_cocomo2(args)),
+        cli::ModelArg::Putnam => Box::new(build_putnam(args)),
         cli::ModelArg::Locomo => Box::new(build_locomo_model(args)),
     }
+}
+
+fn build_cocomo_basic(args: &cli::EstimateArgs) -> codelens_core::CocomoBasicModel {
+    let mut model = codelens_core::CocomoBasicModel::default();
+    if let Some(project_type) = args.project_type {
+        model.project_type = project_type.into();
+    }
+    if let Some(eaf) = args.eaf {
+        model.eaf = eaf;
+    }
+    model
+}
+
+fn build_cocomo2(args: &cli::EstimateArgs) -> codelens_core::CocomoIIModel {
+    let mut model = codelens_core::CocomoIIModel::default();
+    if let Some(sf) = args.sf_sum {
+        model.scale_factors = [sf / 5.0; 5];
+    }
+    if let Some(eaf) = args.eaf {
+        model.eaf = eaf;
+    }
+    model
+}
+
+fn build_putnam(args: &cli::EstimateArgs) -> codelens_core::PutnamModel {
+    let mut model = codelens_core::PutnamModel::default();
+    if let Some(ck) = args.ck {
+        model.ck = ck;
+    }
+    if let Some(d0) = args.d0 {
+        model.d0 = d0;
+    }
+    model
 }
 
 /// Resolve LOCOMO pricing: preset base values (matching scc), overridden
@@ -87,19 +104,9 @@ fn run_estimate_all(
     cost_config: &codelens_core::CostConfig,
     output: &codelens_core::config::OutputConfig,
 ) -> Result<()> {
-    let cocomo_basic = codelens_core::CocomoBasicModel {
-        project_type: args.project_type.into(),
-        eaf: args.eaf,
-    };
-    let mut cocomo2 = codelens_core::CocomoIIModel::default();
-    if let Some(sf) = args.sf_sum {
-        cocomo2.scale_factors = [sf / 5.0; 5];
-    }
-    cocomo2.eaf = args.eaf;
-    let putnam = codelens_core::PutnamModel {
-        ck: args.ck,
-        d0: args.d0,
-    };
+    let cocomo_basic = build_cocomo_basic(args);
+    let cocomo2 = build_cocomo2(args);
+    let putnam = build_putnam(args);
     let locomo = build_locomo_model(args);
 
     let models: Vec<&dyn codelens_core::EstimationModel> =
@@ -114,6 +121,35 @@ mod tests {
     use super::*;
     use clap::Parser;
     use std::io::Write;
+
+    fn parsed_estimate_args() -> cli::EstimateArgs {
+        let parsed = crate::cli::Cli::try_parse_from(["codelens", "estimate", "."]).unwrap();
+        let crate::cli::Command::Estimate(args) = parsed.command.unwrap() else {
+            panic!("expected estimate command");
+        };
+        args
+    }
+
+    #[test]
+    fn omitted_model_parameters_keep_the_estimator_defaults() {
+        let args = parsed_estimate_args();
+
+        let basic = build_cocomo_basic(&args);
+        let basic_default = codelens_core::CocomoBasicModel::default();
+        assert_eq!(basic.project_type, basic_default.project_type);
+        assert_eq!(basic.eaf, basic_default.eaf);
+
+        let putnam = build_putnam(&args);
+        let putnam_default = codelens_core::PutnamModel::default();
+        assert_eq!(putnam.ck, putnam_default.ck);
+        assert_eq!(putnam.d0, putnam_default.d0);
+
+        let locomo = build_locomo_model(&args);
+        let locomo_default = codelens_core::LocomoModel::default();
+        assert_eq!(locomo.input_price_per_m, locomo_default.input_price_per_m);
+        assert_eq!(locomo.output_price_per_m, locomo_default.output_price_per_m);
+        assert_eq!(locomo.tokens_per_second, locomo_default.tokens_per_second);
+    }
 
     #[test]
     fn config_sarif_is_rejected_before_estimation() {
