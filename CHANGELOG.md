@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Invalid CLI and configuration inputs now fail early with actionable errors,
+  including malformed extension mappings, inverted filters, out-of-range
+  thresholds, model-specific estimate options, and the obsolete `parallel` key
+- Trend list and comparison modes reject extra project roots while snapshot
+  saves retain multi-path support; MCP filters and health-model selection work
+  consistently before or after the `mcp` subcommand
+- `--list-languages` now follows the documented configuration precedence, and
+  help text clarifies path, quiet-output, and output-file behavior
+
 ## [0.4.1] - 2026-12-11
 
 ### Changed
