@@ -605,7 +605,7 @@ pub struct AdvancedArgs {
     #[arg(long, global = true, value_name = "PATH")]
     pub languages_file: Option<PathBuf>,
 
-    /// List supported languages.
+    /// List built-in and configured languages.
     #[arg(long)]
     pub list_languages: bool,
 }
@@ -681,8 +681,6 @@ impl Cli {
                 (self.advanced.threads.is_some(), "--threads"),
                 (self.advanced.no_dup_scan, "--no-dup-scan"),
                 (self.advanced.health_model.is_some(), "--health-model"),
-                (self.advanced.config.is_some(), "--config"),
-                (self.advanced.no_config, "--no-config"),
             ]
             .into_iter()
             .find_map(|(specified, name)| specified.then_some(name));
@@ -1809,23 +1807,28 @@ mod tests {
     }
 
     #[test]
-    fn list_languages_rejects_unrelated_analysis_options() {
+    fn list_languages_accepts_config_but_rejects_analysis_options() {
         for argv in [
             vec!["codelens", "--quiet", "--list-languages"],
             vec!["codelens", "src", "--list-languages"],
             vec!["codelens", "--list-languages", "health"],
-            vec!["codelens", "--config", "custom.toml", "--list-languages"],
+            vec!["codelens", "--threads", "2", "--list-languages"],
         ] {
             assert!(Cli::try_parse_validated_from(argv).is_err());
         }
 
-        Cli::try_parse_validated_from([
-            "codelens",
-            "--languages-file",
-            "custom.toml",
-            "--list-languages",
-        ])
-        .unwrap();
+        for argv in [
+            vec![
+                "codelens",
+                "--languages-file",
+                "custom.toml",
+                "--list-languages",
+            ],
+            vec!["codelens", "--config", "custom.toml", "--list-languages"],
+            vec!["codelens", "--no-config", "--list-languages"],
+        ] {
+            Cli::try_parse_validated_from(argv).unwrap();
+        }
     }
 
     #[test]

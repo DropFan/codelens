@@ -27,6 +27,16 @@ pub(crate) fn load_partial_config(advanced: &cli::AdvancedArgs) -> Result<Option
     Ok(None)
 }
 
+/// Resolve custom language definitions with the normal CLI-over-config
+/// precedence, including the default .codelens.toml lookup.
+pub(crate) fn resolve_languages_file(advanced: &cli::AdvancedArgs) -> Result<Option<PathBuf>> {
+    let partial = load_partial_config(advanced)?;
+    Ok(advanced
+        .languages_file
+        .clone()
+        .or_else(|| partial.and_then(|config| config.languages_file)))
+}
+
 /// Merge built-in defaults, config-file values, then explicit CLI arguments.
 pub(crate) fn resolve_config(
     filter: &cli::FilterArgs,
@@ -167,5 +177,38 @@ mod tests {
         let config = resolve_config(&cli.filter, &cli.output, &cli.advanced, None);
 
         assert_eq!(config.walker.max_depth, None);
+    }
+
+    #[test]
+    fn list_languages_uses_config_with_cli_override_precedence() {
+        let directory = tempfile::tempdir().unwrap();
+        let config_path = directory.path().join("codelens.toml");
+        std::fs::write(&config_path, "languages_file = 'from-config.toml'").unwrap();
+
+        let cli = Cli::try_parse_from([
+            "codelens",
+            "--list-languages",
+            "--config",
+            config_path.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(
+            resolve_languages_file(&cli.advanced).unwrap(),
+            Some(directory.path().join("from-config.toml"))
+        );
+
+        let cli = Cli::try_parse_from([
+            "codelens",
+            "--list-languages",
+            "--config",
+            config_path.to_str().unwrap(),
+            "--languages-file",
+            "from-cli.toml",
+        ])
+        .unwrap();
+        assert_eq!(
+            resolve_languages_file(&cli.advanced).unwrap(),
+            Some(PathBuf::from("from-cli.toml"))
+        );
     }
 }

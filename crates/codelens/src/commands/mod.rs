@@ -27,7 +27,9 @@ use crate::cli::Cli;
 
 use reporting::write_combined_html_dashboard;
 pub(crate) use reporting::{write_report, write_report_targets};
-pub(crate) use settings::{build_config, load_partial_config, resolve_config};
+pub(crate) use settings::{
+    build_config, load_partial_config, resolve_config, resolve_languages_file,
+};
 
 /// Run the default (no subcommand) analysis and print the combined report.
 pub(crate) fn run_default(cli: &Cli) -> Result<ExitCode> {

@@ -27,8 +27,8 @@ fn run() -> Result<ExitCode> {
 
     // Handle special commands
     if cli.advanced.list_languages {
-        return commands::list_languages(cli.advanced.languages_file.as_deref())
-            .map(|()| ExitCode::SUCCESS);
+        let languages_file = commands::resolve_languages_file(&cli.advanced)?;
+        return commands::list_languages(languages_file.as_deref()).map(|()| ExitCode::SUCCESS);
     }
 
     // Handle subcommands (they share config loading with the main command)
