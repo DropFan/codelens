@@ -238,7 +238,8 @@ pub struct DiffArgs {
 
 #[derive(Args, Debug)]
 pub struct TrendArgs {
-    /// Directories to analyze (defaults to current directory).
+    /// Project root (defaults to current directory). --save may accept
+    /// additional files or directories to include in the snapshot.
     #[arg(default_value = ".")]
     pub paths: Vec<PathBuf>,
 
@@ -723,6 +724,11 @@ impl Cli {
                     reject_health_model(root_health_model, "trend")?;
                     args.filter.inherit(&root_filter);
                     args.output.inherit(&root_output)?;
+                    if !args.save && args.paths.len() > 1 {
+                        return Err(cli_argument_error(
+                            "trend list and comparison modes accept one project root; multiple analysis paths are only supported with trend --save",
+                        ));
+                    }
                     if (args.save || args.list)
                         && (args.output.format.is_some() || args.output.output_file.is_some())
                     {
@@ -1500,6 +1506,29 @@ mod tests {
         ] {
             assert!(Cli::try_parse_validated_from(argv).is_err());
         }
+    }
+
+    #[test]
+    fn trend_only_accepts_multiple_analysis_paths_when_saving() {
+        for argv in [
+            vec!["codelens", "trend", "first", "second"],
+            vec!["codelens", "trend", "first", "second", "--list"],
+            vec![
+                "codelens",
+                "trend",
+                "first",
+                "second",
+                "--compare",
+                "latest~1",
+                "latest",
+            ],
+        ] {
+            let error = Cli::try_parse_validated_from(argv).unwrap_err();
+            assert!(error.to_string().contains("accept one project root"));
+        }
+
+        Cli::try_parse_validated_from(["codelens", "trend", "first", "second", "--save"])
+            .unwrap();
     }
 
     #[test]
