@@ -189,6 +189,15 @@ fn validate_config(path: &Path, partial: &PartialConfig) -> Result<()> {
         ));
     }
 
+    if let (Some(minimum), Some(maximum)) = (partial.min_lines, partial.max_lines) {
+        if minimum > maximum {
+            return Err(config_parse_error(
+                path,
+                format!("'min_lines' ({minimum}) cannot be greater than 'max_lines' ({maximum})"),
+            ));
+        }
+    }
+
     if let Some(output) = partial.output.as_deref() {
         if !matches!(
             output,
@@ -362,6 +371,21 @@ mod tests {
         partial.apply_to(&mut config);
 
         assert_eq!(config.walker.max_depth, None);
+    }
+
+    #[test]
+    fn config_rejects_an_inverted_line_range() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "min_lines = 100\nmax_lines = 10").unwrap();
+
+        let Error::ConfigParse { source, .. } = load_config_file(file.path()).unwrap_err() else {
+            panic!("expected config parse error");
+        };
+        let error = source.to_string();
+        assert!(
+            error.contains("'min_lines' (100) cannot be greater than 'max_lines' (10)"),
+            "unexpected error: {error}"
+        );
     }
 
     #[test]

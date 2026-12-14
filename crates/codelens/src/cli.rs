@@ -714,6 +714,7 @@ impl Cli {
                     reject_health_model(root_health_model, "coupling")?;
                     args.filter.inherit(&root_filter);
                     args.output.inherit(&root_output, false, true)?;
+                    validate_coupling_args(args)?;
                 }
                 Command::Diff(args) => {
                     args.filter.inherit(&root_filter);
@@ -799,6 +800,9 @@ impl Cli {
             None => &self.filter,
         };
         validate_filter_args(effective_filter)?;
+        if self.command.is_none() {
+            validate_default_output_args(&self.output)?;
+        }
 
         Ok(self)
     }
@@ -822,6 +826,14 @@ fn cli_value_error(message: impl Into<String>) -> clap::Error {
 }
 
 fn validate_filter_args(args: &FilterArgs) -> Result<(), clap::Error> {
+    if let (Some(minimum), Some(maximum)) = (args.min_lines, args.max_lines) {
+        if minimum > maximum {
+            return Err(cli_value_error(format!(
+                "--min-lines ({minimum}) cannot be greater than --max-lines ({maximum})"
+            )));
+        }
+    }
+
     let Some(spec) = args.count_as.as_deref() else {
         return Ok(());
     };
@@ -837,6 +849,33 @@ fn validate_filter_args(args: &FilterArgs) -> Result<(), clap::Error> {
                 "invalid --count-as mapping '{mapping}': extension and language must not be empty"
             )));
         }
+    }
+    Ok(())
+}
+
+fn validate_default_output_args(args: &OutputArgs) -> Result<(), clap::Error> {
+    if let Some(depth) = args.dir_depth {
+        if depth == 0 {
+            return Err(cli_value_error("--dir-depth must be greater than 0"));
+        }
+        if !args.by_dir {
+            return Err(cli_argument_error("--dir-depth requires --by-dir"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_coupling_args(args: &CouplingArgs) -> Result<(), clap::Error> {
+    if args.min_shared == 0 {
+        return Err(cli_value_error("--min-shared must be greater than 0"));
+    }
+    if !args.min_coupling.is_finite() || !(0.0..=100.0).contains(&args.min_coupling) {
+        return Err(cli_value_error(
+            "--min-coupling must be a finite percentage between 0 and 100",
+        ));
+    }
+    if args.max_changeset == 0 {
+        return Err(cli_value_error("--max-changeset must be greater than 0"));
     }
     Ok(())
 }
@@ -1469,6 +1508,58 @@ mod tests {
     }
 
     #[test]
+    fn line_filters_reject_an_inverted_range() {
+        for argv in [
+            vec!["codelens", "--min-lines", "100", "--max-lines", "10"],
+            vec![
+                "codelens",
+                "health",
+                ".",
+                "--min-lines",
+                "100",
+                "--max-lines",
+                "10",
+            ],
+        ] {
+            let error = Cli::try_parse_validated_from(argv).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::ValueValidation);
+            assert!(error.to_string().contains("cannot be greater"));
+        }
+    }
+
+    #[test]
+    fn coupling_rejects_invalid_thresholds() {
+        for argument in [
+            "--min-shared=0",
+            "--min-coupling=-1",
+            "--min-coupling=101",
+            "--min-coupling=NaN",
+            "--max-changeset=0",
+        ] {
+            let error =
+                Cli::try_parse_validated_from(["codelens", "coupling", argument]).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::ValueValidation);
+        }
+
+        for percentage in ["0", "100"] {
+            Cli::try_parse_validated_from(["codelens", "coupling", "--min-coupling", percentage])
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn directory_output_depth_requires_a_positive_tree_depth() {
+        for argv in [
+            vec!["codelens", "--dir-depth", "0", "--by-dir"],
+            vec!["codelens", "--dir-depth", "2"],
+        ] {
+            assert!(Cli::try_parse_validated_from(argv).is_err());
+        }
+
+        Cli::try_parse_validated_from(["codelens", "--dir-depth", "2", "--by-dir"]).unwrap();
+    }
+
+    #[test]
     fn root_only_output_options_are_rejected_for_subcommands() {
         for flag in ["--by-file", "--by-dir", "--tokens", "--summary"] {
             let error = Cli::try_parse_validated_from(["codelens", flag, "health", "."])
@@ -1527,8 +1618,7 @@ mod tests {
             assert!(error.to_string().contains("accept one project root"));
         }
 
-        Cli::try_parse_validated_from(["codelens", "trend", "first", "second", "--save"])
-            .unwrap();
+        Cli::try_parse_validated_from(["codelens", "trend", "first", "second", "--save"]).unwrap();
     }
 
     #[test]
