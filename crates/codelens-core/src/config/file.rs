@@ -58,7 +58,7 @@ pub struct PartialConfig {
     pub no_gitignore: Option<bool>,
     /// Use smart exclude.
     pub no_smart_exclude: Option<bool>,
-    /// Parallel processing.
+    /// Removed config key retained in the public struct for API compatibility.
     pub parallel: Option<bool>,
     /// Summary only.
     pub summary: Option<bool>,
@@ -186,6 +186,12 @@ fn validate_config(path: &Path, partial: &PartialConfig) -> Result<()> {
             path,
             "'verbose' is no longer supported because it never produced diagnostic events"
                 .to_string(),
+        ));
+    }
+    if partial.parallel.is_some() {
+        return Err(config_parse_error(
+            path,
+            "'parallel' is no longer supported because traversal is always parallel; use 'threads' to control concurrency".to_string(),
         ));
     }
 
@@ -390,7 +396,7 @@ mod tests {
 
     #[test]
     fn removed_no_op_config_keys_are_rejected() {
-        for source in ["git_info = true", "verbose = true"] {
+        for source in ["git_info = true", "verbose = true", "parallel = false"] {
             let mut file = NamedTempFile::new().unwrap();
             writeln!(file, "{source}").unwrap();
             let Error::ConfigParse { source, .. } = load_config_file(file.path()).unwrap_err()
