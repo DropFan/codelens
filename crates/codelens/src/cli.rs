@@ -768,6 +768,7 @@ impl Cli {
                     reject_health_model(root_health_model, "estimate")?;
                     args.filter.inherit(&root_filter);
                     args.output.inherit(&root_output)?;
+                    validate_estimate_numeric_args(args)?;
                     if args.model == ModelArg::All
                         && (args.output.summary || args.output.top.is_some())
                     {
@@ -794,6 +795,49 @@ fn reject_health_model(model: Option<HealthModelArg>, command: &str) -> Result<(
 
 fn cli_argument_error(message: impl Into<String>) -> clap::Error {
     Cli::command().error(ErrorKind::ArgumentConflict, message.into())
+}
+
+fn cli_value_error(message: impl Into<String>) -> clap::Error {
+    Cli::command().error(ErrorKind::ValueValidation, message.into())
+}
+
+fn validate_estimate_numeric_args(args: &EstimateArgs) -> Result<(), clap::Error> {
+    validate_non_negative("--avg-wage", args.avg_wage)?;
+    validate_non_negative("--overhead", args.overhead)?;
+    validate_positive("--eaf", args.eaf)?;
+    if let Some(value) = args.sf_sum {
+        validate_non_negative("--sf-sum", value)?;
+    }
+    validate_positive("--ck", args.ck)?;
+    validate_positive("--d0", args.d0)?;
+    if let Some(value) = args.llm_input_price {
+        validate_non_negative("--llm-input-price", value)?;
+    }
+    if let Some(value) = args.llm_output_price {
+        validate_non_negative("--llm-output-price", value)?;
+    }
+    if let Some(value) = args.llm_tps {
+        validate_positive("--llm-tps", value)?;
+    }
+    Ok(())
+}
+
+fn validate_non_negative(name: &str, value: f64) -> Result<(), clap::Error> {
+    if value.is_finite() && value >= 0.0 {
+        return Ok(());
+    }
+    Err(cli_value_error(format!(
+        "{name} must be a finite number greater than or equal to 0"
+    )))
+}
+
+fn validate_positive(name: &str, value: f64) -> Result<(), clap::Error> {
+    if value.is_finite() && value > 0.0 {
+        return Ok(());
+    }
+    Err(cli_value_error(format!(
+        "{name} must be a finite number greater than 0"
+    )))
 }
 
 fn reject_root_output(
@@ -1369,6 +1413,44 @@ mod tests {
             "--summary",
             "--top",
             "5",
+        ])
+        .unwrap();
+    }
+
+    #[test]
+    fn estimate_rejects_invalid_numeric_values_during_parsing() {
+        for (flag, value) in [
+            ("--avg-wage", "-1"),
+            ("--overhead", "NaN"),
+            ("--eaf", "0"),
+            ("--sf-sum", "-1"),
+            ("--ck", "0"),
+            ("--d0", "inf"),
+            ("--llm-input-price", "-1"),
+            ("--llm-output-price", "NaN"),
+            ("--llm-tps", "0"),
+        ] {
+            let argument = format!("{flag}={value}");
+            let error = Cli::try_parse_validated_from(["codelens", "estimate", argument.as_str()])
+                .unwrap_err();
+
+            assert_eq!(error.kind(), ErrorKind::ValueValidation);
+            assert!(
+                error.to_string().contains(flag),
+                "unexpected error for {argument}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn estimate_accepts_zero_cost_inputs_but_requires_positive_rates() {
+        Cli::try_parse_validated_from([
+            "codelens",
+            "estimate",
+            "--avg-wage=0",
+            "--overhead=0",
+            "--llm-input-price=0",
+            "--llm-output-price=0",
         ])
         .unwrap();
     }
