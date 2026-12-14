@@ -780,6 +780,19 @@ impl Cli {
             }
         }
 
+        let effective_filter = match self.command.as_ref() {
+            Some(Command::Health(args)) => &args.filter,
+            Some(Command::Hotspot(args)) => &args.filter,
+            Some(Command::Coupling(args)) => &args.filter,
+            Some(Command::Diff(args)) => &args.filter,
+            Some(Command::Trend(args)) => &args.filter,
+            #[cfg(feature = "mcp")]
+            Some(Command::Mcp) => &self.filter,
+            Some(Command::Estimate(args)) => &args.filter,
+            None => &self.filter,
+        };
+        validate_filter_args(effective_filter)?;
+
         Ok(self)
     }
 }
@@ -799,6 +812,26 @@ fn cli_argument_error(message: impl Into<String>) -> clap::Error {
 
 fn cli_value_error(message: impl Into<String>) -> clap::Error {
     Cli::command().error(ErrorKind::ValueValidation, message.into())
+}
+
+fn validate_filter_args(args: &FilterArgs) -> Result<(), clap::Error> {
+    let Some(spec) = args.count_as.as_deref() else {
+        return Ok(());
+    };
+
+    for mapping in spec.split(',') {
+        let Some((extension, language)) = mapping.split_once(':') else {
+            return Err(cli_value_error(format!(
+                "invalid --count-as mapping '{mapping}': expected EXTENSION:LANGUAGE"
+            )));
+        };
+        if extension.trim().is_empty() || language.trim().is_empty() {
+            return Err(cli_value_error(format!(
+                "invalid --count-as mapping '{mapping}': extension and language must not be empty"
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_estimate_numeric_args(args: &EstimateArgs) -> Result<(), clap::Error> {
@@ -1324,6 +1357,35 @@ mod tests {
             assert_eq!(args.output.format, Some(OutputFormatArg::Json));
             assert!(args.output.quiet);
         }
+    }
+
+    #[test]
+    fn malformed_count_as_mappings_are_rejected_in_every_position() {
+        for argv in [
+            vec!["codelens", "--count-as", "invalid"],
+            vec!["codelens", "--count-as", ":rust"],
+            vec!["codelens", "health", ".", "--count-as", "rs:"],
+            vec![
+                "codelens",
+                "--count-as",
+                "jsp:html,invalid",
+                "estimate",
+                ".",
+            ],
+        ] {
+            let error = Cli::try_parse_validated_from(argv).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::ValueValidation);
+            assert!(error.to_string().contains("--count-as"));
+        }
+
+        Cli::try_parse_validated_from([
+            "codelens",
+            "health",
+            ".",
+            "--count-as",
+            "jsp:html,tpl:php",
+        ])
+        .unwrap();
     }
 
     #[test]
