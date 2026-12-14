@@ -96,7 +96,7 @@ pub enum Command {
         hotspots, and change coupling. Register with e.g.:\n\
         claude mcp add codelens -- codelens mcp"
     )]
-    Mcp,
+    Mcp(McpArgs),
     /// Estimate development cost using pluggable models.
     #[command(
         long_about = "Estimate development cost, schedule, and team size. Built-in models:\n\
@@ -269,6 +269,17 @@ pub struct TrendArgs {
 
     #[command(flatten)]
     pub output: TrendOutputArgs,
+}
+
+#[cfg(feature = "mcp")]
+#[derive(Args, Debug)]
+pub struct McpArgs {
+    #[command(flatten)]
+    pub filter: FilterArgs,
+
+    /// Health scoring pipeline used by MCP health reports [default: v1].
+    #[arg(long, value_enum, value_name = "VERSION")]
+    pub health_model: Option<HealthModelArg>,
 }
 
 #[derive(Args, Debug)]
@@ -763,7 +774,9 @@ impl Cli {
                     }
                 }
                 #[cfg(feature = "mcp")]
-                Command::Mcp => {
+                Command::Mcp(args) => {
+                    args.filter.inherit(&root_filter);
+                    self.advanced.health_model = args.health_model.or(root_health_model);
                     if let Some(option) = root_output.first_specified() {
                         return Err(cli_argument_error(format!(
                             "{option} is not supported by the mcp command"
@@ -795,7 +808,7 @@ impl Cli {
             Some(Command::Diff(args)) => &args.filter,
             Some(Command::Trend(args)) => &args.filter,
             #[cfg(feature = "mcp")]
-            Some(Command::Mcp) => &self.filter,
+            Some(Command::Mcp(args)) => &args.filter,
             Some(Command::Estimate(args)) => &args.filter,
             None => &self.filter,
         };
@@ -1767,6 +1780,32 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("not supported"));
+    }
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn mcp_accepts_filters_and_health_model_before_or_after_subcommand() {
+        for argv in [
+            vec!["codelens", "--lang", "rust", "--health-model", "v2", "mcp"],
+            vec!["codelens", "mcp", "--lang", "rust", "--health-model", "v2"],
+        ] {
+            let parsed = Cli::try_parse_validated_from(argv).unwrap();
+            let Command::Mcp(args) = parsed.command.unwrap() else {
+                panic!("expected mcp command");
+            };
+            assert_eq!(args.filter.lang, Some(vec!["rust".to_string()]));
+            assert_eq!(parsed.advanced.health_model, Some(HealthModelArg::V2));
+        }
+
+        let mut command = Cli::command();
+        let help = command
+            .find_subcommand_mut("mcp")
+            .unwrap()
+            .render_long_help()
+            .to_string();
+        assert!(help.contains("--lang"));
+        assert!(help.contains("--health-model"));
+        assert!(!help.contains("--format"));
     }
 
     #[test]

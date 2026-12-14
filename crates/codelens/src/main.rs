@@ -48,8 +48,15 @@ fn run() -> Result<ExitCode> {
                 commands::trend::run_trend(args, &cli.advanced).map(|()| ExitCode::SUCCESS)
             }
             #[cfg(feature = "mcp")]
-            cli::Command::Mcp => {
-                let config = commands::build_config(&cli)?;
+            cli::Command::Mcp(args) => {
+                let partial = commands::load_partial_config(&cli.advanced)?;
+                let output = cli::OutputArgs::default();
+                let config = commands::resolve_config(
+                    &args.filter,
+                    &output,
+                    &cli.advanced,
+                    partial.as_ref(),
+                );
                 mcp::run(config).map(|()| ExitCode::SUCCESS)
             }
             cli::Command::Estimate(args) => {
