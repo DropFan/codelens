@@ -122,6 +122,7 @@ impl CodelensServer {
                 .lock()
                 .map_err(|_| anyhow::anyhow!("analysis cache lock was poisoned"))?
                 .analysis(&path, &config)?;
+            crate::commands::compare::validate_analysis(&path.to_string_lossy(), &result)?;
             let report = health_report(&result, top_n, config.health_model);
             Ok(serde_json::to_string(&report)?)
         })
@@ -464,6 +465,25 @@ mod tests {
         assert_eq!(report.grade.to_string(), "F");
         assert_eq!(report.assessment.to_string(), "insufficient-data");
         assert!(report.dimensions.is_empty());
+    }
+
+    #[tokio::test]
+    async fn code_health_rejects_empty_scans_in_both_models() {
+        let dir = tempfile::tempdir().unwrap();
+        for version in [HealthModelVersion::V1, HealthModelVersion::V2] {
+            let mut config = default_config();
+            config.health_model = version;
+            let server = CodelensServer::with_config(config);
+            let response = server
+                .code_health(Parameters(GitWindowArgs {
+                    path: Some(dir.path().display().to_string()),
+                    ..empty_health_args()
+                }))
+                .await;
+            let value: serde_json::Value = serde_json::from_str(&response).unwrap();
+            assert!(value["error"].as_str().unwrap().contains("no files"));
+            assert!(value.get("score").is_none());
+        }
     }
 
     #[test]

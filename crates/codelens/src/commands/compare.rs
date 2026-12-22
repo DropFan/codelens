@@ -53,21 +53,23 @@ pub(crate) fn prepare_comparison(
     Some(PreparedComparison { baseline, current })
 }
 
-/// A comparison is meaningful only when an input is complete and non-empty.
-pub(crate) fn analysis_is_valid(label: &str, result: &AnalysisResult) -> bool {
+/// Health scores require a complete, non-empty scan.
+pub(crate) fn validate_analysis(label: &str, result: &AnalysisResult) -> Result<()> {
     if result.error_files > 0 {
-        eprintln!(
-            "{}: analysis of '{label}' skipped {} file(s) because they could not be read or analyzed",
-            "gate failed".red().bold(),
+        anyhow::bail!(
+            "analysis of '{label}' skipped {} file(s) because they could not be read or analyzed",
             result.error_files,
         );
-        return false;
     }
     if result.summary.total_files == 0 {
-        eprintln!(
-            "{}: analysis of '{label}' found no files matching the requested filters",
-            "gate failed".red().bold(),
-        );
+        anyhow::bail!("analysis of '{label}' found no files matching the requested filters");
+    }
+    Ok(())
+}
+
+pub(crate) fn analysis_is_valid(label: &str, result: &AnalysisResult) -> bool {
+    if let Err(error) = validate_analysis(label, result) {
+        eprintln!("{}: {error}", "gate failed".red().bold());
         return false;
     }
     true
