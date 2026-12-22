@@ -202,11 +202,12 @@ impl CodelensServer {
         let cache = Arc::clone(&self.cache);
         run_blocking(move || {
             let path = PathBuf::from(&args.file);
+            anyhow::ensure!(path.is_file(), "expected a source file: {}", args.file);
             let result = cache
                 .lock()
                 .map_err(|_| anyhow::anyhow!("analysis cache lock was poisoned"))?
                 .analysis(&path, &config)?;
-            let Some(stats) = result.files.first() else {
+            let [stats] = result.files.as_slice() else {
                 anyhow::bail!("file not recognized as source code: {}", args.file);
             };
             let report = health_report(&result, 1, config.health_model);
@@ -506,5 +507,23 @@ mod tests {
         assert_eq!(cache.len(), 1);
         assert!(std::sync::Arc::ptr_eq(&first, &reused));
         assert_eq!(reused.summary.total_files, 1);
+    }
+
+    #[tokio::test]
+    async fn file_metrics_requires_a_single_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("main.rs");
+        std::fs::write(&file, "fn main() {}\n").unwrap();
+        let server = CodelensServer::new();
+        let query = |path: &std::path::Path| {
+            server.file_metrics(Parameters(FileArgs {
+                file: path.display().to_string(),
+            }))
+        };
+        let invalid: serde_json::Value = serde_json::from_str(&query(dir.path()).await).unwrap();
+        assert!(invalid["error"].as_str().unwrap().contains("file"));
+        let valid: serde_json::Value = serde_json::from_str(&query(&file).await).unwrap();
+        assert!(valid["stats"]["path"].is_string());
+        assert_eq!(valid["stats"]["path"], valid["health"]["path"]);
     }
 }
