@@ -28,10 +28,14 @@ better or worse.
 - **Use `-f json` when you consume the output yourself.** The console
   format is for humans. Explore the JSON shape with `jq` keys rather than
   assuming a schema.
-- **If a codelens MCP server is connected** (tools like `code_health`,
-  `hotspots`, `change_coupling`), prefer those tools for quick read-only
-  queries; fall back to the CLI for everything they don't cover (diffs,
-  trends, gates, custom languages).
+- **Prefer MCP for quick read-only queries** when connected. Use
+  `repo_overview` for summary counts, `code_health` for the current score,
+  `file_metrics` for one source file, and `hotspots` or `change_coupling`
+  for Git history. Only the two history tools apply `since`. Check for an
+  `error` field before interpreting the result.
+- Set custom languages, filters and scoring at server startup, e.g.
+  `codelens mcp --languages-file my.toml --health-model v2`. Use the CLI
+  for one-off overrides, diffs, snapshots, gates and cost estimates.
 - If `codelens` is not installed: `brew install DropFan/tap/codelens` or
   `cargo install codelens` (source: https://github.com/DropFan/codelens).
 
@@ -45,6 +49,7 @@ codelens health . --top 10      # worst files and directories, A-F grades
 codelens health . --health-model v2  # file-first scoring + confidence
 codelens health . --health-model v1  # reproduce historical scores
 codelens hotspot .              # risky files: frequently changed AND complex
+codelens estimate . --model cocomo2  # cost and schedule for a single model
 ```
 
 Read it in this order: overall size and language mix → project grade →
@@ -75,8 +80,8 @@ Interpretation:
   its implementation is expected, not a hidden dependency). Add
   `--include-tests` when the user explicitly wants the test blast radius;
   pointing `--for` at a test file includes tests automatically.
-- `--functions` shows which functions inside a hotspot actually absorb the
-  churn, so a refactor can target the hot function instead of the whole file.
+- `--functions` estimates churn from Git diff hunks for up to 10 hotspot
+  files and 5 functions per file. Missing details can reflect these limits.
 - An empty coupling result usually means the default noise thresholds are
   too strict for a low-churn file, not that nothing is coupled — lower
   `--min-shared` and `--min-coupling` and retry before concluding the file
@@ -104,10 +109,13 @@ Report the movement, not just the endpoint: "health 79.7 (C) → 84.2 (B),
 file-size dimension F → A" is the sentence the user wants. Per-file grade
 drops listed by `diff` are the regressions to fix before shipping.
 
-Use the same `--health-model` on both sides. v2 comparisons automatically
-limit old snapshots to measurements available on both sides. A switch between
-`tests-only` and `production` is reported as a scope change instead of being
-treated as a project-score regression.
+Snapshots store measurements. `trend --save` takes no `--health-model` flag.
+Choose the model once at comparison time with
+`codelens health . --baseline latest --health-model v2` or
+`codelens diff main --health-model v2`. It applies to both sides. v2 comparisons
+automatically limit old snapshots to measurements available on both sides.
+A switch between `tests-only` and `production` is reported as a scope change
+and excluded from project-score regression checks.
 
 ## Workflow 4 — Quality gates in CI
 
@@ -156,10 +164,10 @@ See the repository README for the full Action and pre-commit wiring.
   `--no-dup-scan` skips duplication collection to save memory; the health
   score then omits that dimension and renormalizes — it is *not* scored as
   perfect. Machine-readable output names the scoring model so you can tell.
-- **Expected noise**: generated/vendored code is auto-excluded by default
-  (gitignore, linguist attributes, smart excludes). If numbers look
-  inflated, check what was scanned before distrusting the tool — `--by-file`
-  shows what got counted.
+- **Scan scope** follows ignore rules, Linguist attributes and smart
+  directory exclusions by default. Add `--no-min-gen` to also skip files
+  with generated markers or unusually long lines. Check the counted files
+  with `codelens . --by-file`.
 - **Ordinary test stats count separate test FILES only.** They can show a
   near-zero Test Files/Test Ratio for languages that inline tests into source
   files. v2 health reports separately score configured inline test regions

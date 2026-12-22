@@ -22,17 +22,31 @@ claude mcp add codelens -- codelens mcp
 
 | 工具 | 用途 |
 |------|------|
-| `repo_overview` | 仓库概览：文件/行数/语言分布/复杂度/测试占比/token 估算 |
-| `code_health` | 健康报告：项目评分（A-F）、六维度得分（含重复度）、最差目录与文件 |
+| `repo_overview` | 返回文件数、行数、语言分布、复杂度、测试文件数和行数、token 估算 |
+| `code_health` | 返回项目评分（A-F）、各维度得分、最差目录与文件。启用 `--no-dup-scan` 时省略重复度 |
 | `hotspots` | 变更热点：又复杂又频繁改动的文件（最可能出 bug），含代码年龄、作者集中度和可选的函数级明细。与 CLI 使用相同的扫描范围、配置过滤和 Git 历史语义 |
 | `change_coupling` | 变更耦合：总是一起改的文件对（改 A 通常还要改 B）。与 CLI 使用相同的扫描范围、配置过滤和测试文件规则 |
-| `file_metrics` | 单文件指标：行数、圈/认知复杂度、嵌套深度、健康分 |
+| `file_metrics` | 用 `file` 指定一个源文件，查看行数、圈复杂度、认知复杂度、嵌套深度和健康分。传入目录会返回错误 |
 
 典型用法：代理在改一个文件前先查 `hotspots` 和 `change_coupling`，知道"这个文件风险多高、动它会牵连谁"；改完后用 `code_health` 确认没有劣化。
 
+启动时可以指定自定义语言、扫描过滤条件和评分模型，例如
+`codelens mcp --languages-file my.toml --health-model v2`。这些选项对整个服务生效。
+更改启动参数或 `.codelens.toml` 后需要重启服务。默认扫描遵循忽略规则、Linguist
+属性和智能目录排除规则。要按生成标记或超长行进一步排除文件，启动时加 `--no-min-gen`。
+
+`repo_overview` 的内容对应 CLI JSON 中的 `analysis.summary`。要得到控制台显示的
+测试代码与非测试代码行数之比，用 `test_lines.code / (lines.code - test_lines.code)`。
+没有测试文件或分母为零时，控制台不展示该比例。
+
+`code_health` 支持 `path` 和 `top`，默认最多列出 10 个目录和 10 个文件。
+`since` 仅为兼容旧调用保留，只有热点和耦合查询会按时间筛选。没有匹配文件或有文件
+分析失败时，`code_health` 返回包含 `error` 的 JSON，不能作为健康分使用。
+
 `hotspots` 支持 `path`、`since`、`top` 和 `functions`。`path` 会限制可进入结果的
 当前文件，并应用 MCP 启动时合并的配置过滤；`functions=true` 会使用与 CLI
-`--functions` 相同的批量 Git 历史读取，返回近似的函数级热点。单次调用的 `top`
+`--functions` 相同的批量 Git 历史读取，估算前 10 个文件的函数级热点，每个文件最多列出
+5 个函数。单次调用的 `top`
 优先于 MCP 启动配置，启动配置再优先于内置默认值 20。时间窗口内没有提交时仍返回
 合法的空报告；CLI 会额外在 stderr 显示提示，MCP 保持紧凑 JSON。
 
@@ -67,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/DropFan/codelens/rust/skills/codele
 有 Bash 能力的代理不需要 MCP，直接执行命令并读 JSON：
 
 ```bash
-codelens . -f json                 # 仓库统计（含 token 估算、测试占比、ULOC）
+codelens . -f json                 # 仓库统计（含 token 估算、测试行数、ULOC）、健康分和成本估算
 codelens health . -f json          # 健康报告（默认六维度；--no-dup-scan 时省略重复度维度）
 codelens health . --baseline main -f json   # 相对 main 分支的健康回归
 codelens diff main -f json                   # 改动前后健康分对比（改完代码后验证）

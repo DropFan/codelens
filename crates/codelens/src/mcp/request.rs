@@ -17,7 +17,7 @@ pub struct PathArgs {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct GitWindowArgs {
-    /// Directory inside the git repository; defaults to the current directory.
+    /// Directory to analyze; defaults to the current directory. Git is optional.
     #[serde(default)]
     pub path: Option<String>,
     /// Reserved time window argument; kept for MCP input compatibility even
@@ -46,8 +46,8 @@ pub struct HotspotArgs {
     /// to the configured top value, then 20.
     #[serde(default)]
     pub top: Option<usize>,
-    /// Break top files down to function-level hotspots using batched Git
-    /// history reads; defaults to false.
+    /// Estimate function hotspots for up to 10 files and 5 functions per
+    /// file using batched Git history reads; defaults to false.
     #[serde(default)]
     pub functions: bool,
 }
@@ -88,7 +88,7 @@ pub struct CouplingArgs {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct FileArgs {
-    /// Path of one source file to inspect.
+    /// Path of one source file to inspect. Directories are rejected.
     pub file: String,
 }
 

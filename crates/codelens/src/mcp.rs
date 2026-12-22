@@ -88,7 +88,7 @@ impl CodelensServer {
     }
 
     #[tool(
-        description = "Repository overview: files, lines, languages, complexity, test ratio, and estimated LLM token count. Use before working in an unfamiliar repository."
+        description = "Repository overview: files, lines, languages, complexity, test file and line counts, and estimated LLM token count. Use before working in an unfamiliar repository."
     )]
     async fn repo_overview(&self, Parameters(args): Parameters<PathArgs>) -> String {
         let config = self.config.clone();
@@ -105,7 +105,7 @@ impl CodelensServer {
     }
 
     #[tool(
-        description = "Code health report (A-F grades): project score, per-dimension scores, worst directories and files. Use to find what most needs refactoring, or to check health before/after edits."
+        description = "Current code health (A-F grades): project score, per-dimension scores, worst directories and files. Accepts path and top. The legacy since parameter is ignored. Empty or incomplete scans return a JSON error."
     )]
     async fn code_health(&self, Parameters(args): Parameters<GitWindowArgs>) -> String {
         let config = self.config.clone();
@@ -231,8 +231,9 @@ impl ServerHandler for CodelensServer {
             "codelens analyzes a code repository: statistics (repo_overview), \
              health grades (code_health), git change hotspots (hotspots), \
              change coupling (change_coupling), and per-file metrics \
-             (file_metrics). Paths are directories unless noted; analysis \
-             respects .gitignore and skips vendored/generated code."
+             (file_metrics). Paths are directories unless noted. By default, \
+             scans respect .gitignore, smart excludes and Linguist attributes. \
+             Start with --no-min-gen to also skip files by generated markers or long lines."
                 .to_string(),
         );
         info

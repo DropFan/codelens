@@ -90,12 +90,16 @@ pub enum Command {
     Trend(TrendArgs),
     /// Run as an MCP server over stdio (for AI coding agents).
     #[cfg(feature = "mcp")]
-    #[command(
-        long_about = "Speak the Model Context Protocol over stdio so AI coding agents \
-        (Claude Code, Cursor, ...) can query repository statistics, health scores, \
-        hotspots, and change coupling. Register with e.g.:\n\
-        claude mcp add codelens -- codelens mcp"
-    )]
+    #[command(long_about = "Run an MCP server over stdio for AI coding agents.\n\n\
+        Tools:\n\
+        - repo_overview: repository statistics and estimated tokens\n\
+        - code_health: health scores for the current scan\n\
+        - hotspots: frequently changed, complex files and optional function details\n\
+        - change_coupling: files that often change together\n\
+        - file_metrics: metrics and health for one source file\n\n\
+        Set filters, custom languages and the health model at server startup.\n\
+        Example:\n\
+        claude mcp add codelens -- codelens mcp")]
     Mcp(McpArgs),
     /// Estimate development cost using pluggable models.
     #[command(
@@ -1809,6 +1813,15 @@ mod tests {
         assert!(help.contains("--lang"));
         assert!(help.contains("--health-model"));
         assert!(!help.contains("--format"));
+        for tool in [
+            "repo_overview",
+            "code_health",
+            "hotspots",
+            "change_coupling",
+            "file_metrics",
+        ] {
+            assert!(help.contains(tool), "missing MCP tool: {tool}");
+        }
     }
 
     #[test]
