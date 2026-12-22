@@ -84,19 +84,21 @@ impl AnalysisCache {
         path: &Path,
         config: &Config,
     ) -> anyhow::Result<Arc<codelens_core::AnalysisResult>> {
-        let key = fs::canonicalize(path)
+        // Only the state walk needs an absolute root. The analyzer uses the
+        // requested path for test detection and for paths in the report.
+        let root = fs::canonicalize(path)
             .with_context(|| format!("analysis path does not exist: {}", path.display()))?;
-        let before = WorkspaceState::capture(&key, config).ok();
+        let before = WorkspaceState::capture(&root, config).ok();
 
-        if let (Some(state), Some(cached)) = (before.as_ref(), self.entries.get(&key)) {
+        if let (Some(state), Some(cached)) = (before.as_ref(), self.entries.get(path)) {
             if &cached.state == state {
                 return Ok(Arc::clone(&cached.result));
             }
         }
-        self.entries.remove(&key);
+        self.entries.remove(path);
 
-        let result = Arc::new(analyze(std::slice::from_ref(&key), config)?);
-        let after = WorkspaceState::capture(&key, config).ok();
+        let result = Arc::new(analyze(&[path], config)?);
+        let after = WorkspaceState::capture(&root, config).ok();
         if let (Some(before), Some(after)) = (before, after) {
             if before == after {
                 if self.entries.len() >= Self::MAX_ENTRIES {
@@ -105,7 +107,7 @@ impl AnalysisCache {
                     }
                 }
                 self.entries.insert(
-                    key,
+                    path.to_path_buf(),
                     CachedAnalysis {
                         state: after,
                         result: Arc::clone(&result),
@@ -119,5 +121,21 @@ impl AnalysisCache {
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.entries.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cached_absolute_scan_does_not_change_relative_paths() {
+        let relative = Path::new("src/main.rs");
+        let absolute = fs::canonicalize(relative).unwrap();
+        let mut cache = AnalysisCache::default();
+        let config = Config::default();
+        cache.analysis(&absolute, &config).unwrap();
+        let result = cache.analysis(relative, &config).unwrap();
+        assert_eq!(result.files[0].path, relative);
     }
 }
