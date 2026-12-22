@@ -18,6 +18,23 @@ struct WorkspaceEntryState {
     modified: Option<SystemTime>,
 }
 
+impl WorkspaceEntryState {
+    fn new(path: PathBuf, metadata: &fs::Metadata) -> Self {
+        Self {
+            path,
+            kind: if metadata.is_dir() {
+                0
+            } else if metadata.is_file() {
+                1
+            } else {
+                2
+            },
+            len: metadata.len(),
+            modified: metadata.modified().ok(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct WorkspaceState {
     entries: Vec<WorkspaceEntryState>,
@@ -31,21 +48,9 @@ impl WorkspaceState {
 
         while let Some(path) = pending.pop() {
             let metadata = fs::symlink_metadata(&path)?;
-            let file_type = metadata.file_type();
-            entries.push(WorkspaceEntryState {
-                path: path.clone(),
-                kind: if file_type.is_dir() {
-                    0
-                } else if file_type.is_file() {
-                    1
-                } else {
-                    2
-                },
-                len: metadata.len(),
-                modified: metadata.modified().ok(),
-            });
+            entries.push(WorkspaceEntryState::new(path.clone(), &metadata));
 
-            if !file_type.is_dir() {
+            if !metadata.is_dir() {
                 continue;
             }
 
@@ -61,6 +66,37 @@ impl WorkspaceState {
             }
         }
 
+        // The walker can inherit rules outside a subdirectory scan. Check
+        // missing paths again on each capture so newly created rules count.
+        let mut track = |path: PathBuf| -> std::io::Result<()> {
+            match fs::metadata(&path) {
+                Ok(metadata) => entries.push(WorkspaceEntryState::new(path, &metadata)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+            Ok(())
+        };
+        if let Some(path) = &config.languages_file {
+            track(path.clone())?;
+        }
+        if root.is_file() && !config.filter.no_linguist {
+            track(root.with_file_name(".gitattributes"))?;
+        }
+        for parent in root.ancestors().skip(1) {
+            track(parent.join(".ignore"))?;
+            track(parent.join(".codelensignore"))?;
+            for name in &config.walker.custom_ignores {
+                track(parent.join(name))?;
+            }
+            if config.walker.use_gitignore {
+                track(parent.join(".gitignore"))?;
+            }
+        }
+        if config.walker.use_gitignore {
+            for dir in root.ancestors().filter(|dir| dir.join(".git").is_dir()) {
+                track(dir.join(".git/info/exclude"))?;
+            }
+        }
         entries.sort_by(|left, right| left.path.cmp(&right.path));
         Ok(Self { entries })
     }
@@ -137,5 +173,45 @@ mod tests {
         cache.analysis(&absolute, &config).unwrap();
         let result = cache.analysis(relative, &config).unwrap();
         assert_eq!(result.files[0].path, relative);
+    }
+
+    #[test]
+    fn parent_ignore_changes_invalidate_subdirectory_scans() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(dir.path().join(".git")).unwrap();
+        fs::write(src.join("lib.rs"), "pub fn example() {}\n").unwrap();
+        let mut cache = AnalysisCache::default();
+        let config = Config::default();
+        let mut count = || cache.analysis(&src, &config).unwrap().summary.total_files;
+        assert_eq!(count(), 1);
+        let rules = dir.path().join(".gitignore");
+        fs::write(&rules, "src/lib.rs\n").unwrap();
+        assert_eq!(count(), 0);
+        fs::write(&rules, "").unwrap();
+        assert_eq!(count(), 1);
+    }
+
+    #[test]
+    fn external_language_changes_invalidate_cached_results() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("example.myl");
+        let languages = dir.path().join("languages.toml");
+        fs::write(&file, "hello\n").unwrap();
+        let config = Config {
+            languages_file: Some(languages.clone()),
+            ..Config::default()
+        };
+        let mut cache = AnalysisCache::default();
+        for name in ["MyLang", "Renamed"] {
+            fs::write(
+                &languages,
+                format!("[mylang]\nname = '{name}'\nextensions = ['.myl']\n"),
+            )
+            .unwrap();
+            let result = cache.analysis(&file, &config).unwrap();
+            assert_eq!(result.files[0].language, name);
+        }
     }
 }
