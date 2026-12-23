@@ -4,6 +4,7 @@
 
 本文适用于 `rust` 分支。环境准备、本地检查命令、Git 提交格式和 PR 流程见
 [贡献指南](../CONTRIBUTING.md)。发布步骤见[发布指南](RELEASE.zh-CN.md)。
+从输入到生成报告的完整过程见[架构指南](ARCHITECTURE.zh-CN.md)。
 
 ## 代码放在哪里
 

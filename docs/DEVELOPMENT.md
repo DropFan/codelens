@@ -5,6 +5,8 @@
 This guide covers the `rust` branch. See [Contributing](../CONTRIBUTING.md)
 for setup, local checks, commit conventions and pull requests. Maintainers
 can find publishing instructions in the [release guide](RELEASE.md).
+See the [architecture guide](ARCHITECTURE.md) to trace a scan from input
+to report.
 
 ## Where to make a change
 
