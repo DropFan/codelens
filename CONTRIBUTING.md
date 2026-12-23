@@ -29,9 +29,9 @@ cargo test --locked -p codelens-core --test output_compatibility
 ```
 
 For code changes, run the relevant tests while working. Before requesting
-review, run the following checks. The last command checks the CLI with MCP
-disabled, a configuration the regular [CI workflow](.github/workflows/ci.yml)
-does not currently test.
+review, run `make check` with Make and Bash, or run the individual Cargo
+checks below. The [CI workflow](.github/workflows/ci.yml) tests all
+features on three platforms and also checks the CLI without MCP on Linux.
 
 ```sh
 cargo fmt --all -- --check
@@ -41,16 +41,18 @@ cargo test --workspace --all-features --locked
 cargo test --locked -p codelens --no-default-features
 ```
 
-For Rust documentation changes, also build the API docs with warnings treated
-as errors. This example uses a POSIX shell.
+The last check builds API docs with warnings treated as errors. This example
+uses a POSIX shell.
 
 ```sh
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 ```
 
-For Markdown-only edits, check links, examples and rendering. CI also checks
+For Markdown-only edits, run `make guides` to check local links and paired
+translations, then check examples and rendering. CI also checks
 the minimum Rust version, runs tests on Linux, macOS and Windows, and audits
-dependencies. Report any checks you could not run locally.
+dependencies. With Rust 1.88 installed via rustup, run `make msrv` locally.
+Use `make bench` to run both benchmark suites. Report any skipped checks.
 
 ## Keep changes easy to review
 
