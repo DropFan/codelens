@@ -430,6 +430,12 @@ MATLAB projects can reclaim the extension with `--count-as m:matlab` —
 prefer that over overriding `[matlab]` in a languages file, since an
 override replaces the whole definition.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, local checks, Git conventions
+and pull requests against `rust`. The [development guide](docs/DEVELOPMENT.md)
+covers module boundaries, compatibility and testing.
+
 ## License
 
 MIT
