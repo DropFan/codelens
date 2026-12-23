@@ -1,5 +1,7 @@
 # 在 AI 编程工具里使用 codelens
 
+[English](ai-integration.md) | **简体中文**
+
 让 AI 编程代理（Claude Code、Cursor 等）在动手改代码之前，先了解代码库的结构、健康度和风险。三种接入方式：
 
 ## 方式一：MCP 服务器（推荐）
@@ -9,8 +11,11 @@ codelens 内置 MCP（Model Context Protocol）服务器，代理可以直接调
 ```bash
 # Claude Code
 claude mcp add codelens -- codelens mcp
+```
 
-# Cursor / 其他支持 MCP 的工具（mcp.json）
+Cursor 和其他支持 MCP 的工具可使用以下 `mcp.json` 配置。
+
+```json
 {
   "mcpServers": {
     "codelens": { "command": "codelens", "args": ["mcp"] }

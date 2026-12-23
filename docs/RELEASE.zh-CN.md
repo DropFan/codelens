@@ -1,5 +1,7 @@
 # Codelens 发布流程
 
+[English](RELEASE.md) | **简体中文**
+
 本文档描述 codelens 的完整发布流程，遵循 Rust 生态最佳实践。
 
 ## 目录
@@ -10,6 +12,8 @@
 4. [自动化发布](#自动化发布)
 5. [发布渠道](#发布渠道)
 6. [回滚流程](#回滚流程)
+7. [发布检查清单](#发布检查清单)
+8. [常见问题](#常见问题)
 
 ---
 
@@ -74,7 +78,7 @@ cargo owner --list
 
 ### 多语言分支 Tag 命名
 
-本仓库包含多个语言实现，各分支使用独立的 tag 后缀：
+各语言实现使用独立的 tag 后缀。下表展示命名示例，实际分支以仓库为准。
 
 | 分支 | Tag 格式 | 示例 |
 |------|---------|------|
@@ -134,6 +138,7 @@ cargo doc --no-deps --all-features
 （v0.1.6 手动发版时这些替换规则完全没有生效，全靠人工记得修改才没出错）：
 
 - [ ] 根 `Cargo.toml`：`[workspace.package]` 中的 `version`
+- [ ] `crates/codelens/Cargo.toml` 中的 `codelens-core` 依赖版本
 - [ ] `CHANGELOG.md`：将 `[Unreleased]` 改为 `[X.Y.Z] - YYYY-MM-DD`，并在
   `<!-- next-header -->` 标记下方补回一个空的 `## [Unreleased]` 段
   （cargo release 会自动做这两步，标记行请勿删除）
@@ -142,7 +147,7 @@ cargo doc --no-deps --all-features
 
 ```bash
 # 编辑 Cargo.toml 中的版本号
-vim Cargo.toml
+vim Cargo.toml crates/codelens/Cargo.toml
 
 # 更新 CHANGELOG.md
 vim CHANGELOG.md
@@ -157,7 +162,7 @@ cargo check
 #### 3. 提交版本变更
 
 ```bash
-git add Cargo.toml Cargo.lock CHANGELOG.md README.md .pre-commit-hooks.yaml
+git add Cargo.toml crates/codelens/Cargo.toml Cargo.lock CHANGELOG.md README.md .pre-commit-hooks.yaml
 git commit -m "chore: bump version to 0.1.0"
 ```
 
@@ -175,6 +180,8 @@ git push origin v0.1.0-rust
 ```
 
 ### 使用 cargo-release（推荐）
+
+先预览，再从 patch、minor 和 major 中选择一种执行。
 
 cargo release 会按 release.toml 的配置（workspace 级在仓库根，tag 和文件替换在
 `crates/codelens/release.toml`）自动完成上述全部手动步骤：bump workspace
@@ -202,7 +209,7 @@ cargo release major --execute --no-push --no-confirm
 
 ## 自动化发布
 
-推送 tag 后，GitHub Actions 自动执行：
+推送 `rust` 分支提交时运行普通 CI。普通 CI 通过后，推送 `vX.Y.Z-rust` 标签触发发布流程。
 
 ### CI 流程 (ci.yml)
 
@@ -275,22 +282,22 @@ class Codelens < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/DropFan/codelens/releases/download/v#{version}/codelens-#{version}-aarch64-apple-darwin.tar.gz"
+      url "https://github.com/DropFan/codelens/releases/download/v#{version}-rust/codelens-#{version}-aarch64-apple-darwin.tar.gz"
       sha256 "XXXXXXX"
     end
     on_intel do
-      url "https://github.com/DropFan/codelens/releases/download/v#{version}/codelens-#{version}-x86_64-apple-darwin.tar.gz"
+      url "https://github.com/DropFan/codelens/releases/download/v#{version}-rust/codelens-#{version}-x86_64-apple-darwin.tar.gz"
       sha256 "XXXXXXX"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/DropFan/codelens/releases/download/v#{version}/codelens-#{version}-aarch64-unknown-linux-gnu.tar.gz"
+      url "https://github.com/DropFan/codelens/releases/download/v#{version}-rust/codelens-#{version}-aarch64-unknown-linux-gnu.tar.gz"
       sha256 "XXXXXXX"
     end
     on_intel do
-      url "https://github.com/DropFan/codelens/releases/download/v#{version}/codelens-#{version}-x86_64-unknown-linux-gnu.tar.gz"
+      url "https://github.com/DropFan/codelens/releases/download/v#{version}-rust/codelens-#{version}-x86_64-unknown-linux-gnu.tar.gz"
       sha256 "XXXXXXX"
     end
   end
@@ -337,6 +344,8 @@ cargo yank --undo --version 0.1.0 codelens
 
 ### 撤销 GitHub Release
 
+以下是删除标签和 Release 的例外处理步骤。执行前先确认影响范围并取得维护者批准。不要复用已发布的版本号。
+
 ```bash
 # 删除 tag
 git tag -d v0.1.0-rust
@@ -348,10 +357,10 @@ git push origin :refs/tags/v0.1.0-rust
 ### 发布修复版本
 
 ```bash
-# 修复问题后发布 patch 版本
+# 在本地准备修复版本，随后按发布步骤依次推送分支和标签
 git checkout rust
 # ... 修复代码 ...
-cargo release patch --execute
+cargo release patch --execute --no-push --no-confirm
 ```
 
 ---

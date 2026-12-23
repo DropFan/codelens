@@ -1,5 +1,7 @@
 # Codelens GitHub Action
 
+[English](github-action.md) | **简体中文**
+
 在 CI 里跑代码健康门禁：健康分低于阈值、或相对基线分支出现回归时让 PR 变红，并把报告贴成 PR 置顶评论和 step summary。
 
 支持 `--emit` 的版本只扫描一次代码，再从同一份健康报告生成 Markdown、JSON 和 badge。通过 `version` 固定到旧版 CLI 时，Action 自动回退到原来的三次扫描流程。
@@ -30,7 +32,7 @@ jobs:
           fail-on-regression: 'true'
 ```
 
-效果：本次 PR 让任何文件的健康等级下降（例如 B → C），或项目等级下降时，检查失败并在 PR 评论里列出退步的文件；存量债务不会拦截 PR——只有这次改动引入的劣化才会。
+此示例同时检查绝对阈值和相对基线的变化。即使没有新增退步，项目等级低于 C 也会失败。若只想检查相对基线的变化，可移除 `fail-under`。v2 比较数据不足时，回归检查也会失败。
 
 ## 输入
 
@@ -57,7 +59,9 @@ jobs:
 
 ## 健康分徽章
 
-Action 每次运行都会生成 `codelens-badge.json`（shields.io endpoint 格式）。v2 数据不足时徽章显示中性的 `insufficient data`，不会把估算等级显示成绿色通过。把它发布到 gist 或 `gh-pages`，README 就能挂实时健康分徽章：
+Action 每次运行都会生成 `codelens-badge.json`（shields.io endpoint 格式）。v2 数据不足时徽章显示中性的 `insufficient data`，不会把估算等级显示成绿色通过。把它发布到 gist 或 `gh-pages`，README 就能显示实时健康分徽章。
+
+以下步骤用于在 `main` 分支上运行的工作流。上面的 PR 工作流不会触发这一步。将 `<GIST_ID>` 替换为实际的 gist ID。
 
 ```yaml
       - name: Update badge gist

@@ -1,5 +1,7 @@
 # Codelens development guide
 
+**English** | [简体中文](DEVELOPMENT.zh-CN.md)
+
 This guide covers the `rust` branch. See [Contributing](../CONTRIBUTING.md)
 for setup, local checks, commit conventions and pull requests. Maintainers
 can find publishing instructions in the [release guide](RELEASE.md).
@@ -22,6 +24,9 @@ and the CLI decides whether the command should exit with a failure status.
 
 ## Coding conventions
 
+- Keep public guides in `docs/` bilingual. Use `name.md` for English and
+  `name.zh-CN.md` for Simplified Chinese. Link the two versions at the top,
+  link to related guides in the same language and update both in the same PR.
 - Follow rustfmt and Clippy. Use English for identifiers, comments and Rustdoc.
   Explain design decisions, edge cases and compatibility constraints in comments.
   Document any lint exceptions and keep them as narrow as possible.
