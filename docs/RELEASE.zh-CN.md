@@ -25,7 +25,7 @@
 # 版本管理工具
 cargo install cargo-release
 
-# 安全审计工具
+# 本地安全审计与依赖检查工具（可选）
 cargo install cargo-audit
 cargo install cargo-deny
 
@@ -36,14 +36,17 @@ cargo install cross
 cargo install cargo-bloat
 ```
 
-### 2. 配置 crates.io
+### 2. 仅在手动发布时配置 crates.io
+
+发布工作流会自动发布两个包。日常准备发布 PR 无需在本地登录。手动恢复时要检查两个包的所有者。
 
 ```bash
 # 登录 crates.io（需要 API token）
 cargo login
 
 # 验证登录状态
-cargo owner --list
+cargo owner --list codelens-core
+cargo owner --list codelens
 ```
 
 ### 3. 配置 GitHub Secrets
@@ -99,36 +102,36 @@ version = "0.1.0"
 
 ## 发布步骤
 
-> **推荐统一使用 cargo release 发版**（见下文「使用 cargo-release（推荐）」小节）。
-> cargo release 会自动 bump workspace 版本号，并按 release.toml 的替换规则更新
-> CHANGELOG.md 的 `[Unreleased]`、同步 README.md 和 `.pre-commit-hooks.yaml` 中的
-> `rev:` 示例、创建 tag，一条命令完成。手动流程仅作兜底，所有替换都必须人工逐项
-> 完成，容易遗漏。
+从最新的 `origin/rust` 创建短期发布分支。以下示例使用 `0.4.4`，请替换为目标版本。
+先确认工作区干净，检查 `CHANGELOG.md` 中的待发布内容。以下两种方式任选一种。
+
+```bash
+git fetch origin rust
+git switch -c release/v0.4.4 origin/rust
+```
+
+### 使用 cargo-release（推荐）
+
+先预演，核对版本号、依赖版本、变更日志和两个 `rev:` 示例，再执行第二条命令。
+默认准备 patch 版本。需要 minor 或 major 时，替换两条命令中的 `patch`。
+仓库的 `release.toml` 限制在 `release/*` 分支上准备版本，禁用本地发布、打标签和推送。
+`crates/codelens/release.toml` 负责更新文档中的版本引用。
+
+```bash
+cargo release patch --no-tag --no-push --no-publish
+cargo release patch --no-tag --no-push --no-publish --execute
+```
+
+构建版本提交后，直接进入下方的发布 PR 步骤。
 
 ### 手动发布流程（兜底）
 
-#### 1. 检查清单
+#### 1. 确认起点
+
+确认当前分支是上面创建的发布分支，且没有未提交的修改。
 
 ```bash
-# 确保在正确的分支
-git checkout rust
-git pull origin rust
-
-# 运行完整测试
-cargo test --all-features
-
-# 代码格式检查
-cargo fmt --all -- --check
-
-# Lint 检查
-cargo clippy --all-targets --all-features -- -D warnings
-
-# 安全审计
-cargo audit
-cargo deny check
-
-# 文档构建测试
-cargo doc --no-deps --all-features
+git status --short --branch
 ```
 
 #### 2. 更新版本
@@ -163,47 +166,38 @@ cargo check
 
 ```bash
 git add Cargo.toml crates/codelens/Cargo.toml Cargo.lock CHANGELOG.md README.md .pre-commit-hooks.yaml
-git commit -m "chore: bump version to 0.1.0"
+git diff --cached
+git commit -m "release: v0.4.4"
 ```
 
-#### 4. 创建 Tag 并推送
+### 提交发布 PR 并等待 CI
+
+自动和手动准备版本后，都要运行下面的检查。检查通过后只推送发布分支。
 
 ```bash
-# 创建带注释的 tag（Rust 版本使用 -rust 后缀）
-git tag -a v0.1.0-rust -m "Release v0.1.0 (Rust)"
-
-# 先推送版本提交，并等待 rust 分支 CI 全部通过
-git push origin rust
-
-# CI 通过后再推送 tag（触发不可逆的自动发布）
-git push origin v0.1.0-rust
+make check
+git push -u origin release/v0.4.4
 ```
 
-### 使用 cargo-release（推荐）
+向 `rust` 提交标题为 `release: v0.4.4` 的 PR，确认预期检查全部通过，
+用 Merge Commit 合并。记录合并提交的完整 SHA，等待 `rust` 分支上该提交的 CI 通过。
+如果主分支又有新提交，仍使用发布 PR 的合并提交。
 
-先预览，再从 patch、minor 和 major 中选择一种执行。
+### 给已验证的合并提交打标签
 
-cargo release 会按 release.toml 的配置（workspace 级在仓库根，tag 和文件替换在
-`crates/codelens/release.toml`）自动完成上述全部手动步骤：bump workspace
-版本号、替换 CHANGELOG.md 的 `[Unreleased]`、同步 README.md 和
-`.pre-commit-hooks.yaml` 中的 `rev:`、提交并创建 tag：
+将示例中的 `MERGE_SHA` 替换为刚才记录的完整 SHA。确认它已合入 `rust`，
+并核对该提交的版本号。推送标签会触发正式发布，执行前请再次确认。
 
 ```bash
-# 预览发布（不实际执行，也不推送）
-cargo release patch --dry-run --no-push --no-confirm
-
-# 在本地执行版本提交与 tag，不自动推送
-cargo release patch --execute --no-push --no-confirm
-
-# 发布 minor 版本
-cargo release minor --execute --no-push --no-confirm
-
-# 发布 major 版本
-cargo release major --execute --no-push --no-confirm
+git fetch origin rust
+git merge-base --is-ancestor MERGE_SHA origin/rust &&
+  git show MERGE_SHA:Cargo.toml | grep -Fx 'version = "0.4.4"' &&
+  git tag -a v0.4.4-rust MERGE_SHA -m "Release v0.4.4 (Rust)"
 ```
 
-执行后先推送 `rust` 分支并等待普通 CI 全部通过，再单独推送新 tag 触发发布流程。
-不要在分支 CI 未完成时同时推送版本提交和 tag。
+```bash
+git push origin refs/tags/v0.4.4-rust
+```
 
 ---
 
@@ -216,14 +210,16 @@ cargo release major --execute --no-push --no-confirm
 1. **Check** - 编译检查
 2. **Format** - 代码格式检查
 3. **Clippy** - Lint 检查
-4. **Test** - 跨平台测试 (Linux/macOS/Windows)
+4. **Test** - 跨平台测试 (Linux/macOS/Windows)，Linux 额外测试关闭 MCP 的情况
 5. **MSRV** - 最低 Rust 版本兼容性
 6. **Security** - 安全审计
-7. **Docs** - 文档构建
+7. **Docs** - 检查双语文档配对和本地链接，再构建 API 文档
+
+PR 还会检查标题并生成供参考的代码健康度对比报告。
 
 ### Release 流程 (release.yml)
 
-1. **Verify Release Source** - 校验 tag 与版本号，并运行格式、编译、Clippy、测试、
+1. **Verify Release Source** - 确认标签指向的提交在 `rust` 分支历史中，校验标签与版本号，并运行格式、编译、Clippy、测试、
    文档、安全审计和 Rust 1.88 检查
 2. **Create Release** - 创建 GitHub Draft Release
 3. **Build** - 构建多平台二进制并上传到 Draft Release
@@ -356,12 +352,7 @@ git push origin :refs/tags/v0.1.0-rust
 
 ### 发布修复版本
 
-```bash
-# 在本地准备修复版本，随后按发布步骤依次推送分支和标签
-git checkout rust
-# ... 修复代码 ...
-cargo release patch --execute --no-push --no-confirm
-```
+先将修复通过 PR 合入 `rust`。再从已合并的版本按[发布步骤](#发布步骤)准备新的 patch 版本。
 
 ---
 

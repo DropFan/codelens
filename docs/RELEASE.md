@@ -25,7 +25,7 @@ This guide covers preparing, publishing and rolling back a Codelens release.
 # Version management
 cargo install cargo-release
 
-# Security and dependency checks
+# Optional local security and dependency checks
 cargo install cargo-audit
 cargo install cargo-deny
 
@@ -36,14 +36,18 @@ cargo install cross
 cargo install cargo-bloat
 ```
 
-### 2. Configure crates.io
+### 2. Configure crates.io for manual publishing only
+
+The release workflow publishes both packages. Skip local login for routine
+release PRs. For manual recovery, verify ownership of both crates.
 
 ```bash
 # Sign in to crates.io with an API token
 cargo login
 
 # Verify access
-cargo owner --list
+cargo owner --list codelens-core
+cargo owner --list codelens
 ```
 
 ### 3. Configure GitHub secrets
@@ -100,35 +104,40 @@ version = "0.1.0"
 
 ## Release steps
 
-> **Use cargo-release for routine releases.** It updates the workspace
-> version, closes the `[Unreleased]` section in `CHANGELOG.md`, updates
-> the example `rev:` values in `README.md` and `.pre-commit-hooks.yaml`,
-> and creates a tag. The manual fallback requires each edit individually.
+Start with a clean working tree and review the unreleased changes in
+`CHANGELOG.md`. Create a release branch from the latest `origin/rust`.
+Replace the example version `0.4.4` with the intended version. Choose one
+of the two preparation methods below.
+
+```bash
+git fetch origin rust
+git switch -c release/v0.4.4 origin/rust
+```
+
+### Using cargo-release (recommended)
+
+Preview the version bump first. Review the versions, dependency update,
+changelog and both `rev:` examples before running the second command.
+For a minor or major release, replace `patch` in both commands.
+The workspace `release.toml` restricts preparation to `release/*` branches
+and disables local publishing, tagging and pushing. The CLI package's
+`crates/codelens/release.toml` updates the version references in the docs.
+
+```bash
+cargo release patch --no-tag --no-push --no-publish
+cargo release patch --no-tag --no-push --no-publish --execute
+```
+
+Once the version commit is ready, skip to the release PR step.
 
 ### Manual release (fallback)
 
-#### 1. Run the checks
+#### 1. Check the starting point
+
+Confirm you are on the release branch created above with no pending edits.
 
 ```bash
-# Start from the release branch
-git checkout rust
-git pull origin rust
-
-# Run the full test suite
-cargo test --all-features
-
-# Check formatting
-cargo fmt --all -- --check
-
-# Run Clippy
-cargo clippy --all-targets --all-features -- -D warnings
-
-# Audit dependencies
-cargo audit
-cargo deny check
-
-# Build the documentation
-cargo doc --no-deps --all-features
+git status --short --branch
 ```
 
 #### 2. Update the version
@@ -164,48 +173,41 @@ cargo check
 
 ```bash
 git add Cargo.toml crates/codelens/Cargo.toml Cargo.lock CHANGELOG.md README.md .pre-commit-hooks.yaml
-git commit -m "chore: bump version to 0.1.0"
+git diff --cached
+git commit -m "release: v0.4.4"
 ```
 
-#### 4. Tag and push
+### Open the release PR and wait for CI
+
+Both preparation methods continue here. Run the checks and push only the
+release branch once they pass.
 
 ```bash
-# Create an annotated tag with the Rust suffix
-git tag -a v0.1.0-rust -m "Release v0.1.0 (Rust)"
-
-# Push the version commit first and wait for all rust branch CI jobs to pass
-git push origin rust
-
-# Push the tag only after CI passes. This starts irreversible publishing steps.
-git push origin v0.1.0-rust
+make check
+git push -u origin release/v0.4.4
 ```
 
-### Using cargo-release (recommended)
+Open a PR titled `release: v0.4.4` against `rust`. Confirm all expected checks
+pass, then merge with a merge commit. Record the full merge commit SHA.
+Wait for branch CI on that exact commit to pass. Keep using that SHA even
+if newer changes reach `rust`.
 
-Preview the release, then run **one** of the patch, minor or major commands.
+### Tag the verified merge commit
 
-The root `release.toml` controls workspace settings. The package configuration
-in `crates/codelens/release.toml` controls tags and file replacements.
-Together they update the workspace version, the `[Unreleased]` heading in
-`CHANGELOG.md` and the `rev:` examples in `README.md` and
-`.pre-commit-hooks.yaml`, then create the commit and tag.
+Replace `MERGE_SHA` below with the recorded SHA. Verify that the commit
+is on `rust` and that its version matches the tag. Pushing the tag starts
+publication, so confirm the target before proceeding.
 
 ```bash
-# Preview the release without making changes or pushing
-cargo release patch --dry-run --no-push --no-confirm
-
-# Create a patch release commit and tag locally
-cargo release patch --execute --no-push --no-confirm
-
-# Alternatively, prepare a minor release
-cargo release minor --execute --no-push --no-confirm
-
-# Alternatively, prepare a major release
-cargo release major --execute --no-push --no-confirm
+git fetch origin rust
+git merge-base --is-ancestor MERGE_SHA origin/rust &&
+  git show MERGE_SHA:Cargo.toml | grep -Fx 'version = "0.4.4"' &&
+  git tag -a v0.4.4-rust MERGE_SHA -m "Release v0.4.4 (Rust)"
 ```
 
-Push the `rust` branch first. Wait for all branch CI jobs to pass before
-pushing the new tag separately to start the release.
+```bash
+git push origin refs/tags/v0.4.4-rust
+```
 
 ---
 
@@ -219,14 +221,17 @@ A push to `rust` runs the regular CI workflow. After it passes, pushing a
 1. **Check** compiles the code.
 2. **Format** checks formatting.
 3. **Clippy** checks for lint warnings.
-4. **Test** runs on Linux, macOS and Windows.
+4. **Test** runs on Linux, macOS and Windows. Linux also tests without MCP.
 5. **MSRV** checks compatibility with the minimum supported Rust version.
 6. **Security** audits dependencies.
-7. **Docs** builds the documentation.
+7. **Docs** checks paired guides and local links, then builds the API docs.
+
+PRs also run the title check and an informational code health comparison.
 
 ### Release workflow (release.yml)
 
-1. **Verify Release Source** validates the tag and version, checks formatting,
+1. **Verify Release Source** checks that the tagged commit belongs to the
+   history of `rust`, validates the tag and version, checks formatting,
    compilation and Clippy, runs tests, builds docs, audits dependencies and
    checks Rust 1.88 compatibility.
 2. **Create Release** creates a draft GitHub release.
@@ -366,12 +371,8 @@ git push origin :refs/tags/v0.1.0-rust
 
 ### Prepare a patch release
 
-```bash
-# Prepare the patch locally, then follow the branch and tag push sequence above
-git checkout rust
-# ... apply the fix ...
-cargo release patch --execute --no-push --no-confirm
-```
+Merge the fix into `rust` through a pull request, then follow the
+[release steps](#release-steps) to prepare a new patch version.
 
 ---
 

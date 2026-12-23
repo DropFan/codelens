@@ -1,10 +1,9 @@
-# cargo-release 包级配置：codelens 是"代表包"——
-# 统一的 tag 和一次性的文件替换都挂在这里，避免每个包重复执行。
+# Apply shared file replacements only once, from the CLI package.
 
 release = true
 
-# Tag 配置（workspace 默认 tag = false，只有本包打 tag）
-tag = true
+# Keep the tag format for previous release discovery. Tagging is manual.
+tag = false
 tag-name = "v{{version}}-rust"
 tag-message = "Release v{{version}} (Rust)"
 

@@ -6,20 +6,19 @@
 # 包级配置放在各包目录自己的 release.toml 里
 # （crates/codelens-core/release.toml、crates/codelens/release.toml）。
 
-# 只允许在 rust 分支发版
-allow-branch = ["rust"]
-# crates.io 发布由 CI 的 publish-crates job 负责（本地无发布凭证），
-# cargo release 只做版本 bump、文件替换、提交、打 tag、推送
+# Prepare a version commit for review. Tag the merged rust commit after CI.
+allow-branch = ["release/*"]
+push = false
 publish = false
 # workspace 所有成员合并为一次发布提交
 consolidate-commits = true
 # 默认不发布任何包；各包在自己的 release.toml 里显式开启，
 # 防止未来新增的 crate 被意外发布
 release = false
-# 默认不打 tag，由 codelens 包统一打 v{{version}}-rust（见其 release.toml）
+# The release workflow publishes only after a maintainer pushes the tag.
 tag = false
 sign-tag = false
 sign-commit = false
 
 # 发布提交消息
-pre-release-commit-message = "chore: release v{{version}}"
+pre-release-commit-message = "release: v{{version}}"

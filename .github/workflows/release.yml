@@ -20,6 +20,12 @@ jobs:
       checks: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tagged commit is on rust
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/rust
 
       - name: Validate tag version
         shell: bash
@@ -42,22 +48,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
 
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Check code
-        run: cargo check --workspace --all-targets --all-features --locked
-
-      - name: Lint
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-
-      - name: Test
-        run: cargo test --workspace --all-features --locked
-
-      - name: Documentation
-        run: cargo doc --workspace --no-deps --all-features --locked
-        env:
-          RUSTDOCFLAGS: -D warnings
+      - name: Check workspace with and without MCP
+        run: make check
 
       # audit-check installs the latest cargo-audit, whose own MSRV may be
       # newer than this project's MSRV. Run it while stable is still active.
@@ -156,11 +148,11 @@ jobs:
 
       - name: Build (cross)
         if: matrix.cross
-        run: cross build --release --target ${{ matrix.target }}
+        run: cross build --release --locked --target ${{ matrix.target }}
 
       - name: Build (native)
         if: "!matrix.cross"
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Prepare artifacts (Unix)
         if: runner.os != 'Windows'
