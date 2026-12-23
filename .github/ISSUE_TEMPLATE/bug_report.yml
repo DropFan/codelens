@@ -1,0 +1,35 @@
+name: Bug report
+description: Report incorrect results, a crash or an integration failure.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Chinese are welcome. Remove private paths, data and credentials.
+        For security issues, follow the [security policy](https://github.com/DropFan/codelens/security/policy).
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Include codelens --version, OS, installation method and client or Action version if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce this?
+      description: Include a minimal input, exact command or request, relevant configuration and steps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include the unexpected count, output, exit code or error.
+    validations:
+      required: true

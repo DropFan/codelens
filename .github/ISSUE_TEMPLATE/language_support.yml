@@ -1,0 +1,39 @@
+name: Language support
+description: Request a language or improve detection and line counting.
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language and reference
+      description: Include the language name and a specification or reference link if available.
+    validations:
+      required: true
+  - type: input
+    id: detection
+    attributes:
+      label: Extensions and filenames
+      description: Mention any conflicts with other languages.
+    validations:
+      required: true
+  - type: textarea
+    id: comments
+    attributes:
+      label: Comment syntax
+      description: Describe line and block comments, whether blocks nest, or indicate no comments.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Minimal source example
+      description: Use a small public or synthetic example with representative comments and blank lines.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: counts
+    attributes:
+      label: Expected detection and counts
+      description: Specify the language and counts of code, comment and blank lines in the example.
+    validations:
+      required: true
