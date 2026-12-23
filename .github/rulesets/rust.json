@@ -1,0 +1,44 @@
+{
+  "name": "Review changes to rust",
+  "target": "branch",
+  "enforcement": "disabled",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/rust"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "allowed_merge_methods": ["merge"],
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "required_status_checks": [
+          { "context": "Check" },
+          { "context": "Format" },
+          { "context": "Clippy" },
+          { "context": "Test (ubuntu-latest)" },
+          { "context": "Test (macos-latest)" },
+          { "context": "Test (windows-latest)" },
+          { "context": "MSRV (1.88)" },
+          { "context": "Security Audit" },
+          { "context": "Documentation" },
+          { "context": "PR title" }
+        ]
+      }
+    }
+  ]
+}

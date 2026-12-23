@@ -120,3 +120,10 @@ Choose a scope that identifies the affected area, such as `cli`, `mcp`,
    preserve individual commits. If that option is unavailable, ask the
    maintainer before switching merge methods. Follow the
    [release guide](docs/RELEASE.md) for publishing.
+
+The [proposed branch rules](.github/rulesets/rust.json) are a disabled
+template. Committing this file does not change GitHub settings. Before
+activation, verify the check names on a real PR, including a fork PR.
+The template requires a PR and resolved review threads, permits merge
+commits, and blocks deletion and force pushes. It allows a sole maintainer
+to merge without a second reviewer. The health report stays advisory.
