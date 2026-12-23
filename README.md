@@ -436,6 +436,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, local checks, Git conventions
 and pull requests against `rust`. The [development guide](docs/DEVELOPMENT.md)
 covers module boundaries, compatibility and testing.
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md). Report suspected
+security issues privately using the [security policy](SECURITY.md).
+
 ## License
 
 MIT

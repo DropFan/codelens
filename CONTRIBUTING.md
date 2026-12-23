@@ -2,6 +2,8 @@
 
 Use the `rust` branch for the Rust library, CLI, MCP server and GitHub Action.
 Issues and pull requests are welcome in English or Chinese.
+Follow our [code of conduct](CODE_OF_CONDUCT.md) and use the
+[security policy](SECURITY.md) for private reports.
 
 ## Start a change
 
