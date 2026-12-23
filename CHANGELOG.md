@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-23
+
+### Fixed
+- MCP `file_metrics` rejects directories so file statistics and health scores
+  always refer to the same file
+- MCP `code_health` reports an error for empty or incomplete scans
+- MCP preserves relative paths so test detection and health scoring match
+  the CLI even when a parent directory is named `tests`
+- MCP refreshes cached analyses when parent ignore rules or external
+  language definitions change
+- CLI tests now run with the MCP feature disabled
+
+### Changed
+- MCP help lists all five tools. The Agent Skill and integration guide
+  clarify startup settings, test counts, scan filters and snapshot scoring
+
 ## [0.4.2] - 2026-12-14
 
 ### Fixed
