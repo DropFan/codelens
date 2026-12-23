@@ -90,3 +90,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: make docs
+
+  health:
+    name: Code health (informational)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: DropFan/codelens@v0.4.3-rust
+        with:
+          version: v0.4.3-rust
+          path: crates
+          health-model: v2
+          baseline: ${{ github.event.pull_request.base.sha }}
+          comment: 'false'

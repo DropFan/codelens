@@ -54,6 +54,10 @@ the minimum Rust version, runs tests on Linux, macOS and Windows, and audits
 dependencies. With Rust 1.88 installed via rustup, run `make msrv` locally.
 Use `make bench` to run both benchmark suites. Report any skipped checks.
 
+The informational PR health report compares `crates/` with the base commit
+using a fixed release of Codelens. See the Actions job summary for the
+results. A score change does not block merging.
+
 ## Keep changes easy to review
 
 - Share analysis and scoring in `codelens-core`. Keep argument handling, exit
