@@ -81,7 +81,9 @@ Review the staged diff and exclude local tool settings, credentials, reports
 and build artifacts. Include `Cargo.lock` when dependency changes require it.
 
 Use `<type>(<scope>): <subject>` for commits and PR titles. The scope is
-optional. Use a short imperative subject without a trailing period. English
+optional. Use letters, numbers, periods, underscores or hyphens in scopes.
+An optional `!` before the colon signals a breaking change. Use a short
+imperative subject without a trailing period. English
 is preferred, Chinese is welcome. Use the body to explain why the change is
 needed and mention any migration steps.
 

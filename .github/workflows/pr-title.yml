@@ -1,0 +1,24 @@
+name: PR conventions
+
+on:
+  pull_request:
+    branches: [rust]
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the type, optional scope and subject
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|perf|refactor|style|test|docs|ci|build|deps|chore|revert|release)(\([[:alnum:]_.-]+\))?!?: [^[:space:]]'
+          if [[ ! "$PR_TITLE" =~ $pattern || "$PR_TITLE" == *. ]]; then
+            echo "::error::Use type(scope): subject, for example fix(mcp): refresh cached results. See CONTRIBUTING.md."
+            exit 1
+          fi
